@@ -566,9 +566,9 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
         <div class="pelayanan-mode-grid pelayanan-mode-grid--compact" style="width: 100%; box-sizing: border-box;">
           <!-- 1. Dari Excel (Sekolah) -->
-          <button id="btn-instan-excel-sekolah" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--excel pelayanan-mode-card--emerald" type="button">
+          <button id="btn-instan-excel-sekolah" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--excel pelayanan-mode-card--emerald" type="button" style="border: 1.5px solid #10b981; background: rgba(16, 185, 129, 0.12); grid-column: 1 / -1;">
             <div class="pelayanan-mode-card__top">
-              <div class="pelayanan-mode-card__icon-wrap">
+              <div class="pelayanan-mode-card__icon-wrap" style="color: #34d399; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.4);">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                   <polyline points="14 2 14 8 20 8"/>
@@ -577,22 +577,22 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
                   <polyline points="10 9 9 9 8 9"/>
                 </svg>
               </div>
-              <span class="pelayanan-mode-card__badge pelayanan-mode-card__badge--emerald">EXCEL SEKOLAH</span>
+              <span class="pelayanan-mode-card__badge" style="background: #059669; color: #fff;">EXCEL SEKOLAH</span>
             </div>
             <div class="pelayanan-mode-card__body">
-              <h3 class="pelayanan-mode-card__title">Dari Excel (Sekolah)</h3>
+              <h3 class="pelayanan-mode-card__title" style="color: #34d399;">Dari Excel (Sekolah)</h3>
               <p class="pelayanan-mode-card__desc">Upload file Excel data siswa sekolah</p>
             </div>
-            <div class="pelayanan-mode-card__action">
+            <div class="pelayanan-mode-card__action" style="color: #34d399;">
               <span>PILIH</span>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </div>
           </button>
 
           <!-- 2. Dari Excel (Umum) -->
-          <button id="btn-instan-excel-umum" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--excel" type="button">
+          <button id="btn-instan-excel-umum" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--excel" type="button" style="border: 1.5px solid #3b82f6; background: rgba(59, 130, 246, 0.12); grid-column: 1 / -1;">
             <div class="pelayanan-mode-card__top">
-              <div class="pelayanan-mode-card__icon-wrap">
+              <div class="pelayanan-mode-card__icon-wrap" style="color: #60a5fa; background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4);">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                   <polyline points="14 2 14 8 20 8"/>
@@ -601,13 +601,13 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
                   <polyline points="10 9 9 9 8 9"/>
                 </svg>
               </div>
-              <span class="pelayanan-mode-card__badge pelayanan-mode-card__badge--excel">EXCEL UMUM</span>
+              <span class="pelayanan-mode-card__badge" style="background: #2563eb; color: #fff;">EXCEL UMUM</span>
             </div>
             <div class="pelayanan-mode-card__body">
-              <h3 class="pelayanan-mode-card__title">Dari Excel (Umum)</h3>
+              <h3 class="pelayanan-mode-card__title" style="color: #60a5fa;">Dari Excel (Umum)</h3>
               <p class="pelayanan-mode-card__desc">Upload file Excel data pasien umum</p>
             </div>
-            <div class="pelayanan-mode-card__action">
+            <div class="pelayanan-mode-card__action" style="color: #60a5fa;">
               <span>PILIH</span>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </div>
