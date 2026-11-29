@@ -28,7 +28,7 @@ export async function fetchEncoUsers() {
       const formatted = data.data.map(u => ({
         nama_user: u.nama_user,
         role: u.role || "Petugas",
-        need_password: !!(u.password && String(u.password).trim() !== "")
+        need_password: Boolean(u.need_password || u.has_password || (u.password && String(u.password).trim() !== ""))
       }));
 
       // Cache list users & credentials secara lokal
@@ -65,8 +65,8 @@ export async function loginEnco(namaUser, password) {
       })
     });
 
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      const data = await res.json();
       if (data.success && data.user) {
         const userSession = {
           nama_user: data.user.nama_user,
@@ -77,6 +77,9 @@ export async function loginEnco(namaUser, password) {
         return { success: true, user: userSession };
       }
       return { success: false, error: data.error || "Kombinasi pegawai / password salah" };
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { success: false, error: data.error || "Kata sandi yang Anda masukkan salah!" };
     }
   } catch (err) {
     console.warn("[ENCO Login] Server endpoint error, fallback to verified local check:", err);
@@ -103,6 +106,10 @@ export async function loginEnco(namaUser, password) {
       }
 
       const expectedPass = (targetUser.password || "").trim();
+      const requiresPass = Boolean(targetUser.need_password || targetUser.has_password || expectedPass !== "");
+      if (requiresPass && !expectedPass) {
+        return { success: false, error: "Gagal terhubung ke server untuk verifikasi kata sandi." };
+      }
       if (expectedPass !== "" && cleanPass !== expectedPass) {
         return { success: false, error: "Kata Sandi Yang Anda Masukkan Salah!" };
       }
