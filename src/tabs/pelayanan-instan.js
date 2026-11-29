@@ -613,50 +613,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             </div>
           </button>
 
-          <!-- 3. Database (Umum) -->
-          <button id="btn-instan-db-umum" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--database" type="button">
-            <div class="pelayanan-mode-card__top">
-              <div class="pelayanan-mode-card__icon-wrap">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <ellipse cx="12" cy="5" rx="9" ry="3"/>
-                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
-                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-                </svg>
-              </div>
-              <span class="pelayanan-mode-card__badge pelayanan-mode-card__badge--database">DATABASE UMUM</span>
-            </div>
-            <div class="pelayanan-mode-card__body">
-              <h3 class="pelayanan-mode-card__title">Database (Umum)</h3>
-              <p class="pelayanan-mode-card__desc">Ambil data pasien umum dari ASIK</p>
-            </div>
-            <div class="pelayanan-mode-card__action">
-              <span>PILIH</span>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </div>
-          </button>
-
-          <!-- 4. Database (Sekolah) -->
-          <button id="btn-instan-db-sekolah" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--database pelayanan-mode-card--emerald" type="button">
-            <div class="pelayanan-mode-card__top">
-              <div class="pelayanan-mode-card__icon-wrap">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
-                  <path d="M6 12v5c3 3 9 3 12 0v-5"/>
-                </svg>
-              </div>
-              <span class="pelayanan-mode-card__badge pelayanan-mode-card__badge--emerald">DATABASE SEKOLAH</span>
-            </div>
-            <div class="pelayanan-mode-card__body">
-              <h3 class="pelayanan-mode-card__title">Database (Sekolah)</h3>
-              <p class="pelayanan-mode-card__desc">Ambil data siswa sekolah dari ASIK</p>
-            </div>
-            <div class="pelayanan-mode-card__action">
-              <span>PILIH</span>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </div>
-          </button>
-
-          <!-- 5. Antrean Cloud CKG Bankot -->
+          <!-- 3. Antrean Cloud CKG Bankot -->
           <button id="btn-instan-cloud-ckgbankot" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--cloud" type="button" style="border: 1.5px solid #0284c7; background: rgba(2, 132, 199, 0.12); grid-column: 1 / -1;">
             <div class="pelayanan-mode-card__top">
               <div class="pelayanan-mode-card__icon-wrap" style="color: #38bdf8;">
@@ -764,8 +721,6 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
     document.getElementById("btn-instan-excel-sekolah")?.addEventListener("click", () => setPelayananInstanMode("EXCEL_SEKOLAH"));
     document.getElementById("btn-instan-excel-umum")?.addEventListener("click", () => setPelayananInstanMode("EXCEL_UMUM"));
-    document.getElementById("btn-instan-db-umum")?.addEventListener("click", () => setPelayananInstanMode("UMUM"));
-    document.getElementById("btn-instan-db-sekolah")?.addEventListener("click", () => setPelayananInstanMode("SEKOLAH"));
     document.getElementById("btn-instan-cloud-ckgbankot")?.addEventListener("click", () => handleLoadFromCkgBankot());
     document.getElementById("btn-instan-asik-live")?.addEventListener("click", () => handleLoadFromAsikLive());
   }
