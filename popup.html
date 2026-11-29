@@ -295,18 +295,6 @@
         </div>
       </div>
 
-      <!-- ── ENCO Officer Info & Logout Bar ─────────────────────── -->
-      <div id="enco-officer-bar" class="enco-officer-bar" style="display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 6px; padding: 5px 10px; margin: 4px 8px 8px 8px; font-size: 11px;">
-        <div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">
-          <span style="color: #38bdf8;">👤</span>
-          <span style="color: #94a3b8; font-weight: 600;">PETUGAS:</span>
-          <span id="enco-active-officer-name" style="color: #f1f5f9; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px;">-</span>
-        </div>
-        <button id="btn-enco-logout-trigger" type="button" title="Keluar / Ganti Petugas" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; cursor: pointer;">
-          Keluar
-        </button>
-      </div>
-
       <!-- ── Mobile Smart Notification Banner ─────────────────── -->
       <div id="mobile-tab-banner" class="mobile-tab-banner" hidden>
         <div class="mobile-tab-banner__content">
@@ -526,8 +514,32 @@
         </div>
 
         <main class="popup__body">
-          <!-- ── Home Screen: Cyberpunk Metro Tile Dashboard ─────── -->
+          <!-- ── Home Screen: Midnight Slate Dashboard ─────── -->
           <div id="tab-home" class="menu-dashboard-panel">
+            <!-- Card Identitas Petugas -->
+            <div id="enco-officer-bar" class="enco-officer-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(145deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.94)); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                <div style="width: 34px; height: 34px; border-radius: 9px; background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                </div>
+                <div style="min-width: 0; flex: 1;">
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <span id="enco-active-officer-name" style="color: #f8fafc; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">-</span>
+                    <span id="enco-active-officer-role" style="font-size: 9.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.35); color: #6ee7b7; white-space: nowrap;">Petugas</span>
+                  </div>
+                  <div id="enco-active-officer-puskesmas" style="font-size: 10.5px; color: #94a3b8; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    🏥 Puskesmas Banjaran Kota
+                  </div>
+                </div>
+              </div>
+              <button id="btn-enco-logout-trigger" type="button" title="Keluar / Ganti Petugas" style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.35); color: #fca5a5; font-size: 10.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer; flex-shrink: 0;">
+                Keluar
+              </button>
+            </div>
+
             <div class="menu-dashboard-header">
               <span class="menu-dashboard-header__tag">MENU UTAMA</span>
               <p class="menu-dashboard-header__subtitle">Pilih menu otomasi untuk memulai</p>

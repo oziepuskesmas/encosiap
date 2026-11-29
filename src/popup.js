@@ -65,6 +65,7 @@ async function initPopup() {
   const gateSubmitBtn = document.getElementById("btn-enco-gate-submit");
   const btnBackToPortal = document.getElementById("btn-back-to-portal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
+  const officerRoleEl = document.getElementById("enco-active-officer-role");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
 
   async function loadSavedGatePassword() {
@@ -166,6 +167,9 @@ async function initPopup() {
       }
       if (officerNameEl) {
         officerNameEl.textContent = user.nama_user;
+      }
+      if (officerRoleEl) {
+        officerRoleEl.textContent = user.role || "Petugas";
       }
       return true;
     }
