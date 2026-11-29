@@ -436,6 +436,7 @@ async function initPopup() {
       pelayananInstanTab.setFooterButtonsVisibility?.(true);
       if (pelayananInstanTab.initialize) {
         pelayananInstanTab.initialize().then(() => {
+          if (currentTabKey !== "pelayanan-instan") return;
           pelayananInstanTab.setFooterButtonsVisibility?.(true);
           if (btnFooter && pelayananInstanTab.getMode?.()) {
             btnFooter.hidden = false;

@@ -409,18 +409,33 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     return selectedCategory.startsWith("EXCEL");
   }
 
+  function isPelayananInstanTabActive() {
+    const tabEl = document.getElementById("tab-pelayanan-instan");
+    return !!(tabEl && !tabEl.hidden);
+  }
+
   function showExcelFooter() {
+    if (!isPelayananInstanTabActive()) {
+      bulkFooterRow.hidden = true;
+      excelFooterRow.hidden = true;
+      return;
+    }
     bulkFooterRow.hidden = true;
     excelFooterRow.hidden = false;
     const globalFooter = document.getElementById("btn-footer");
-    if (globalFooter) globalFooter.hidden = false;
+    if (globalFooter && isPelayananInstanTabActive()) globalFooter.hidden = false;
   }
 
   function showBulkFooter() {
+    if (!isPelayananInstanTabActive()) {
+      bulkFooterRow.hidden = true;
+      excelFooterRow.hidden = true;
+      return;
+    }
     excelFooterRow.hidden = true;
     bulkFooterRow.hidden = false;
     const globalFooter = document.getElementById("btn-footer");
-    if (globalFooter) globalFooter.hidden = false;
+    if (globalFooter && isPelayananInstanTabActive()) globalFooter.hidden = false;
     updateRestartErrorButtonVisibility();
   }
 
@@ -1211,7 +1226,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     });
 
     const globalFooter = document.getElementById("btn-footer");
-    if (globalFooter) globalFooter.hidden = false;
+    if (globalFooter && isPelayananInstanTabActive()) globalFooter.hidden = false;
 
     if (mode === "ASIK_LIVE") {
       if (records && records.length > 0) {
