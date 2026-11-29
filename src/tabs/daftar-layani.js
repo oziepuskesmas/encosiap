@@ -80,14 +80,14 @@ export function initDaftarLayani() {
 
         <!-- Source & Utility Buttons -->
         <div style="display: flex; flex-direction: column; gap: 6px;">
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <button id="dl-btn-pick-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.1; font-size: 11px; padding: 7px 6px; white-space: nowrap; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <button id="dl-btn-pick-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.05; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
               📁 Pilih Excel
             </button>
-            <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle" type="button" style="flex: 1.2; font-size: 11px; padding: 7px 6px; white-space: nowrap; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+            <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle" type="button" style="flex: 1.15; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
               ☁ CKG Bankot
             </button>
-            <button id="dl-btn-history" class="btn dl-btn-subtle" type="button" style="flex: 0.7; font-size: 11px; padding: 7px 6px; white-space: nowrap;">
+            <button id="dl-btn-history" class="btn dl-btn-subtle" type="button" style="flex: 0.65; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap;">
               🕒 Log
             </button>
           </div>
