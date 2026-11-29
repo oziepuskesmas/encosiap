@@ -50,7 +50,8 @@ export function encoToast(message, type = "info", durationMs = 3200) {
     "backdrop-filter: blur(10px)",
     "pointer-events: auto",
     "white-space: pre-line",
-    "word-break: break-word"
+    "word-break: break-word",
+    "animation: encoToastSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both"
   ].join(";");
 
   const badge = document.createElement("span");
@@ -66,8 +67,9 @@ export function encoToast(message, type = "info", durationMs = 3200) {
   container.appendChild(toast);
 
   setTimeout(() => {
+    toast.style.transition = "opacity 0.2s ease, transform 0.2s ease";
     toast.style.opacity = "0";
-    toast.style.transition = "opacity 0.2s ease";
+    toast.style.transform = "translateY(-8px) scale(0.97)";
     setTimeout(() => toast.remove(), 220);
   }, durationMs);
 }
@@ -88,7 +90,9 @@ function showModal({ mode = "alert", title = "", message = "", defaultValue = ""
       "align-items: center",
       "justify-content: center",
       "padding: 16px",
-      "z-index: 100000"
+      "z-index: 100000",
+      "animation: encoModalFadeIn 0.18s ease both",
+      "transition: opacity 0.16s ease"
     ].join(";");
 
     const card = document.createElement("div");
@@ -101,7 +105,9 @@ function showModal({ mode = "alert", title = "", message = "", defaultValue = ""
       "padding: 16px",
       "box-shadow: 0 20px 44px rgba(2, 6, 23, 0.82)",
       "color: #f8fafc",
-      "font-family: var(--font, system-ui, sans-serif)"
+      "font-family: var(--font, system-ui, sans-serif)",
+      "animation: encoModalPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both",
+      "transition: opacity 0.16s ease, transform 0.16s ease"
     ].join(";");
 
     const header = document.createElement("div");
@@ -137,10 +143,18 @@ function showModal({ mode = "alert", title = "", message = "", defaultValue = ""
     const actions = document.createElement("div");
     actions.style.cssText = "display: flex; align-items: center; justify-content: flex-end; gap: 8px;";
 
+    let closed = false;
     const cleanup = (val) => {
+      if (closed) return;
+      closed = true;
       document.removeEventListener("keydown", onKey);
-      overlay.remove();
-      resolve(val);
+      overlay.style.opacity = "0";
+      card.style.opacity = "0";
+      card.style.transform = "scale(0.95) translateY(6px)";
+      setTimeout(() => {
+        overlay.remove();
+        resolve(val);
+      }, 150);
     };
 
     if (mode === "confirm" || mode === "prompt") {
