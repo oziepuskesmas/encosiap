@@ -124,9 +124,9 @@ body {
   color: var(--color-text);
   background: var(--color-bg);
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.22) 0%, transparent 60%),
-    radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.12) 0%, transparent 50%),
-    linear-gradient(175deg, #090f20 0%, #060a14 100%);
+    radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.14) 0%, transparent 55%),
+    radial-gradient(circle at 85% 95%, rgba(37, 99, 235, 0.14) 0%, transparent 55%),
+    linear-gradient(175deg, #090d16 0%, #0f172a 100%);
   width: 100%;
   height: 100%;
   max-height: 100%;
@@ -940,13 +940,13 @@ body.has-history-sidebar .popup {
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 10px 12px;
   min-height: 78px;
-  border-radius: 10px;
-  background: rgba(13, 21, 41, 0.75);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.38);
   cursor: pointer;
   outline: none;
   transition: all 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -962,22 +962,22 @@ body.has-history-sidebar .popup {
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 1px;
   background: transparent;
   transition: all 0.22s ease;
 }
 
 .metro-tile:hover {
   transform: translateY(-2px);
-  border-color: rgba(0, 240, 255, 0.5);
-  box-shadow: 0 8px 24px rgba(0, 240, 255, 0.25);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.2);
 }
 
 .metro-tile:active {
   transform: scale(0.97);
 }
 
-/* Clean 2-color White & Blue theme for all home menu tiles */
+/* Clean Midnight Slate & Sky Blue theme for home menu tiles */
 .metro-tile--blue,
 .metro-tile--sky,
 .metro-tile--cyan,
@@ -986,8 +986,13 @@ body.has-history-sidebar .popup {
 .metro-tile--slate,
 .metro-tile--amber,
 .metro-tile--purple {
-  background: linear-gradient(145deg, rgba(14, 165, 233, 0.14) 0%, rgba(10, 16, 32, 0.94) 100%);
-  border-color: rgba(56, 189, 248, 0.32);
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+.metro-tile--wide {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18) 0%, rgba(15, 23, 42, 0.94) 100%);
+  border-color: rgba(56, 189, 248, 0.34);
 }
 
 .metro-tile--blue::before,
@@ -998,7 +1003,7 @@ body.has-history-sidebar .popup {
 .metro-tile--slate::before,
 .metro-tile--amber::before,
 .metro-tile--purple::before {
-  background: #38bdf8;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.45), transparent);
 }
 
 .metro-tile--blue svg,
