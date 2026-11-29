@@ -848,7 +848,7 @@ async function initPopup() {
       document.querySelectorAll(".report-chip").forEach(c => c.classList.remove("report-chip--active"));
       chip.classList.add("report-chip--active");
       activeReportFilter = chip.dataset.filter || "all";
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   });
@@ -861,7 +861,7 @@ async function initPopup() {
       reportSearchDebounceTimer = setTimeout(() => {
         reportSearchQuery = (e.target.value || "").trim().toLowerCase();
         if (btnClearReportSearch) btnClearReportSearch.hidden = !reportSearchQuery;
-        reportVisibleLimit = REPORT_PAGE_SIZE;
+        reportCurrentPage = 1;
         renderReportItemsList();
       }, 200);
     });
@@ -872,7 +872,7 @@ async function initPopup() {
       reportSearchInput.value = "";
       reportSearchQuery = "";
       btnClearReportSearch.hidden = true;
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   }
@@ -881,21 +881,21 @@ async function initPopup() {
   if (reportFilterYearEl) {
     reportFilterYearEl.addEventListener("change", e => {
       reportFilterYear = e.target.value;
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   }
   if (reportFilterMonthEl) {
     reportFilterMonthEl.addEventListener("change", e => {
       reportFilterMonth = e.target.value;
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   }
   if (reportFilterDateEl) {
     reportFilterDateEl.addEventListener("change", e => {
       reportFilterDate = e.target.value;
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   }
@@ -907,7 +907,7 @@ async function initPopup() {
       if (reportFilterYearEl) reportFilterYearEl.value = "all";
       if (reportFilterMonthEl) reportFilterMonthEl.value = "all";
       if (reportFilterDateEl) reportFilterDateEl.value = "";
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     });
   }
@@ -1011,10 +1011,10 @@ async function initPopup() {
     }
   }
 
-  const REPORT_PAGE_SIZE = 60;
-  let reportVisibleLimit = REPORT_PAGE_SIZE;
+  const REPORT_PAGE_SIZE = 3;
+  let reportCurrentPage = 1;
 
-  function renderReportItemsList(append = false) {
+  function renderReportItemsList() {
     const listEl = document.getElementById("report-list");
     const emptyEl = document.getElementById("report-empty");
     if (!listEl || !emptyEl || !currentReportData) return;
@@ -1098,17 +1098,13 @@ async function initPopup() {
     emptyEl.hidden = true;
     listEl.hidden = false;
 
-    // Jika bukan mode append (load more), bersihkan daftar
-    if (!append) {
-      listEl.innerHTML = "";
-    } else {
-      const oldLoadMore = document.getElementById("report-load-more-wrap");
-      if (oldLoadMore) oldLoadMore.remove();
-    }
+    listEl.innerHTML = "";
 
-    // Batasi render DOM agar Chrome tidak freeze saat data mencapai ribuan
-    const startIndex = append ? Math.max(0, reportVisibleLimit - REPORT_PAGE_SIZE) : 0;
-    const itemsToRender = items.slice(startIndex, reportVisibleLimit);
+    const totalPages = Math.max(1, Math.ceil(items.length / REPORT_PAGE_SIZE));
+    if (reportCurrentPage > totalPages) reportCurrentPage = totalPages;
+    if (reportCurrentPage < 1) reportCurrentPage = 1;
+    const startIndex = (reportCurrentPage - 1) * REPORT_PAGE_SIZE;
+    const itemsToRender = items.slice(startIndex, startIndex + REPORT_PAGE_SIZE);
 
     // Gunakan DocumentFragment untuk 1x batch paint ke browser
     const fragment = document.createDocumentFragment();
@@ -1188,26 +1184,77 @@ async function initPopup() {
 
     listEl.appendChild(fragment);
 
-    // Tombol Muat Lebih Banyak jika data melebihi batas tampilan saat ini
-    if (items.length > reportVisibleLimit) {
-      const remaining = items.length - reportVisibleLimit;
-      const loadMoreWrap = document.createElement("div");
-      loadMoreWrap.id = "report-load-more-wrap";
-      loadMoreWrap.style.cssText = "padding: 12px 6px; text-align: center;";
-      loadMoreWrap.innerHTML = `
-        <button id="btnLoadMoreReportItems" type="button" class="btn btn--secondary" style="width: 100%; font-size: 11.5px; padding: 8px 12px; border: 1px dashed rgba(255,255,255,0.2); cursor: pointer;">
-          ⬇️ Muat Lebih Banyak (Menampilkan ${Math.min(reportVisibleLimit, items.length)} dari ${items.length} pasien — tersisa ${remaining})
-        </button>
-      `;
-      listEl.appendChild(loadMoreWrap);
+    if (totalPages > 1) {
+      const pagerWrap = document.createElement("div");
+      pagerWrap.id = "report-pagination-wrap";
+      pagerWrap.style.cssText = "display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 12px;";
 
-      const btnMore = loadMoreWrap.querySelector("#btnLoadMoreReportItems");
-      if (btnMore) {
-        btnMore.addEventListener("click", () => {
-          reportVisibleLimit += REPORT_PAGE_SIZE;
-          renderReportItemsList(true);
-        });
+      const btnRow = document.createElement("div");
+      btnRow.style.cssText = "display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px;";
+
+      const makePageBtn = (label, targetPage, { active = false, disabled = false } = {}) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.disabled = disabled;
+        b.style.cssText = [
+          "min-width: 28px",
+          "height: 26px",
+          "padding: 0 7px",
+          "border-radius: 7px",
+          "font-size: 11px",
+          "font-weight: 700",
+          `cursor: ${disabled ? "not-allowed" : "pointer"}`,
+          `opacity: ${disabled ? "0.4" : "1"}`,
+          active
+            ? "background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #ffffff; border: 1px solid #38bdf8;"
+            : "background: rgba(30, 41, 59, 0.85); color: #cbd5e1; border: 1px solid rgba(56, 189, 248, 0.22);"
+        ].join(";");
+        if (!disabled && !active) {
+          b.addEventListener("click", () => {
+            reportCurrentPage = targetPage;
+            renderReportItemsList();
+            listEl.scrollTop = 0;
+          });
+        }
+        return b;
+      };
+
+      btnRow.appendChild(makePageBtn("‹", reportCurrentPage - 1, { disabled: reportCurrentPage <= 1 }));
+
+      const pages = [];
+      if (totalPages <= 7) {
+        for (let p = 1; p <= totalPages; p++) pages.push(p);
+      } else {
+        pages.push(1);
+        const start = Math.max(2, reportCurrentPage - 1);
+        const end = Math.min(totalPages - 1, reportCurrentPage + 1);
+        if (start > 2) pages.push("...");
+        for (let p = start; p <= end; p++) pages.push(p);
+        if (end < totalPages - 1) pages.push("...");
+        pages.push(totalPages);
       }
+
+      pages.forEach(p => {
+        if (p === "...") {
+          const dots = document.createElement("span");
+          dots.textContent = "…";
+          dots.style.cssText = "color: #64748b; font-size: 11px; padding: 0 3px;";
+          btnRow.appendChild(dots);
+        } else {
+          btnRow.appendChild(makePageBtn(String(p), p, { active: p === reportCurrentPage }));
+        }
+      });
+
+      btnRow.appendChild(makePageBtn("›", reportCurrentPage + 1, { disabled: reportCurrentPage >= totalPages }));
+
+      const info = document.createElement("div");
+      info.style.cssText = "font-size: 10px; color: #94a3b8;";
+      info.textContent = `Halaman ${reportCurrentPage} / ${totalPages} (${items.length} pasien)`;
+
+      pagerWrap.appendChild(btnRow);
+      pagerWrap.appendChild(info);
+      listEl.appendChild(pagerWrap);
     }
   }
 
@@ -1246,7 +1293,7 @@ async function initPopup() {
       if (footerSummaryEl) footerSummaryEl.textContent = `Sumber: ${sourceName} (${stats.total} Pasien)`;
 
       updateReportBadge(menu);
-      reportVisibleLimit = REPORT_PAGE_SIZE;
+      reportCurrentPage = 1;
       renderReportItemsList();
     } finally {
       isRenderingReportSidebar = false;
