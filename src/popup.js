@@ -58,18 +58,32 @@ async function initPopup() {
   const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
   const gateForm = document.getElementById("enco-gate-form");
   const gatePasswordInput = document.getElementById("enco-gate-password");
+  const gateRememberCheckbox = document.getElementById("enco-gate-remember");
   const gateAlert = document.getElementById("enco-gate-alert");
   const gateSubmitBtn = document.getElementById("btn-enco-gate-submit");
   const btnBackToPortal = document.getElementById("btn-back-to-portal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
 
-  btnPortalPuskesmas?.addEventListener("click", () => {
+  async function loadSavedGatePassword() {
+    try {
+      const { enco_gate_saved } = await chrome.storage.local.get(["enco_gate_saved"]);
+      if (enco_gate_saved && gatePasswordInput && gateRememberCheckbox) {
+        gatePasswordInput.value = enco_gate_saved;
+        gateRememberCheckbox.checked = true;
+      }
+    } catch (_) {}
+  }
+
+  btnPortalPuskesmas?.addEventListener("click", async () => {
     if (gateForm) {
       const willShow = gateForm.style.display === "none";
       gateForm.style.display = willShow ? "block" : "none";
       if (gateAlert) gateAlert.style.display = "none";
-      if (willShow) setTimeout(() => gatePasswordInput?.focus(), 50);
+      if (willShow) {
+        await loadSavedGatePassword();
+        setTimeout(() => gatePasswordInput?.focus(), 50);
+      }
     }
   });
 
@@ -83,7 +97,14 @@ async function initPopup() {
     if (gateSubmitBtn) gateSubmitBtn.disabled = false;
 
     if (res.success) {
-      if (gatePasswordInput) gatePasswordInput.value = "";
+      try {
+        if (gateRememberCheckbox?.checked) {
+          await chrome.storage.local.set({ enco_gate_saved: pass });
+        } else {
+          await chrome.storage.local.remove(["enco_gate_saved"]);
+          if (gatePasswordInput) gatePasswordInput.value = "";
+        }
+      } catch (_) {}
       if (gateForm) gateForm.style.display = "none";
       if (portalScreen) portalScreen.style.display = "none";
       if (loginScreen) loginScreen.style.display = "flex";
