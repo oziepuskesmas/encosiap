@@ -30,7 +30,7 @@ import {
   logoutEnco,
   verifyPuskesmasGate
 } from "./services/encoSyncService.js";
-import { installEncoDialogs, encoConfirm, encoPrompt } from "./utils/dialog.js";
+import { installEncoDialogs, encoConfirm, encoPrompt, encoPasswordPrompt } from "./utils/dialog.js";
 
 async function initPopup() {
   installEncoDialogs();
@@ -122,77 +122,48 @@ async function initPopup() {
   });
   const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
   const gateForm = document.getElementById("enco-gate-form");
-  const gatePasswordInput = document.getElementById("enco-gate-password");
-  const gateRememberCheckbox = document.getElementById("enco-gate-remember");
-  const gateAlert = document.getElementById("enco-gate-alert");
-  const gateSubmitBtn = document.getElementById("btn-enco-gate-submit");
   const btnBackToPortal = document.getElementById("btn-back-to-portal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
   const officerRoleEl = document.getElementById("enco-active-officer-role");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
 
-  async function loadSavedGatePassword() {
-    try {
-      const { enco_gate_saved } = await chrome.storage.local.get(["enco_gate_saved"]);
-      if (enco_gate_saved && gatePasswordInput && gateRememberCheckbox) {
-        gatePasswordInput.value = enco_gate_saved;
-        gateRememberCheckbox.checked = true;
-      }
-    } catch (_) {}
-  }
-
   btnPortalPuskesmas?.addEventListener("click", async () => {
-    if (gateForm) {
-      const willShow = gateForm.style.display === "none";
-      gateForm.style.display = willShow ? "block" : "none";
-      if (gateAlert) gateAlert.style.display = "none";
-      if (willShow) {
-        await loadSavedGatePassword();
-        setTimeout(() => gatePasswordInput?.focus(), 50);
-      }
-    }
-  });
+    let savedGatePass = "";
+    try {
+      const data = await chrome.storage.local.get(["enco_gate_saved"]);
+      savedGatePass = data?.enco_gate_saved || "";
+    } catch (_) {}
 
-  gateForm?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const pass = gatePasswordInput?.value || "";
-    if (gateSubmitBtn) gateSubmitBtn.disabled = true;
-    if (gateAlert) gateAlert.style.display = "none";
-
-    const res = await verifyPuskesmasGate(pass);
-    if (gateSubmitBtn) gateSubmitBtn.disabled = false;
-
-    if (res.success) {
-      try {
-        if (gateRememberCheckbox?.checked) {
-          await chrome.storage.local.set({ enco_gate_saved: pass });
-        } else {
-          await chrome.storage.local.remove(["enco_gate_saved"]);
-          if (gatePasswordInput) gatePasswordInput.value = "";
+    const verified = await encoPasswordPrompt({
+      title: "Kata Sandi Gerbang",
+      message: "Masukkan kata sandi Puskesmas Banjaran Kota untuk membuka daftar petugas.",
+      placeholder: "Masukkan sandi gerbang...",
+      defaultValue: savedGatePass,
+      confirmText: "Lanjut →",
+      showRemember: true,
+      rememberChecked: !!savedGatePass,
+      rememberLabel: "Ingat sandi gerbang",
+      onVerify: async (pass, remember) => {
+        const res = await verifyPuskesmasGate(pass);
+        if (res.success) {
+          try {
+            if (remember) {
+              await chrome.storage.local.set({ enco_gate_saved: pass });
+            } else {
+              await chrome.storage.local.remove(["enco_gate_saved"]);
+            }
+          } catch (_) {}
+          return { ok: true };
         }
-      } catch (_) {}
-      if (gateForm) gateForm.style.display = "none";
+        return { ok: false, error: res.error || "Kata sandi gerbang salah!" };
+      }
+    });
+
+    if (verified) {
       if (portalScreen) portalScreen.style.display = "none";
       if (loginScreen) loginScreen.style.display = "flex";
       initEncoLoginForm();
-    } else if (gateAlert) {
-      gateAlert.textContent = res.error || "Kata sandi salah!";
-      gateAlert.style.display = "block";
-      gateAlert.style.background = "rgba(239, 68, 68, 0.2)";
-      gateAlert.style.border = "1px solid rgba(239, 68, 68, 0.5)";
-      gateAlert.style.color = "#fca5a5";
     }
-  });
-
-  const btnToggleGatePass = document.getElementById("btn-toggle-gate-pass");
-  btnToggleGatePass?.addEventListener("click", () => {
-    if (!gatePasswordInput) return;
-    const isPass = gatePasswordInput.type === "password";
-    gatePasswordInput.type = isPass ? "text" : "password";
-    const s = document.getElementById("gate-eye-show");
-    const h = document.getElementById("gate-eye-hide");
-    if (s) s.style.display = isPass ? "none" : "block";
-    if (h) h.style.display = isPass ? "block" : "none";
   });
 
   btnBackToPortal?.addEventListener("click", () => {
@@ -250,10 +221,7 @@ async function initPopup() {
     const comboInput = document.getElementById("enco-login-user-combo");
     const comboToggle = document.getElementById("enco-login-combo-toggle");
     const dropdown = document.getElementById("enco-login-user-dropdown");
-    const passGroup = document.getElementById("enco-login-pass-group");
     const rememberOfficer = document.getElementById("enco-login-remember");
-    const passHint = document.getElementById("enco-pass-hint");
-    const passInput = document.getElementById("enco-login-password");
     const loginForm = document.getElementById("enco-login-form");
     const alertBox = document.getElementById("enco-login-alert");
     const submitBtn = document.getElementById("btn-enco-login-submit");
@@ -262,30 +230,16 @@ async function initPopup() {
     if (!userSelect || !comboInput || !dropdown || !loginForm) return;
 
     let allUsers = [];
+    let selectedUserObj = null;
 
-    function applyOfficerSelection(userObj, focusPass = false) {
+    function applyOfficerSelection(userObj) {
+      selectedUserObj = userObj || null;
       if (!userObj) {
         userSelect.value = "";
-        if (passGroup) passGroup.style.display = "none";
-        if (passInput) {
-          passInput.required = false;
-          passInput.value = "";
-        }
         return;
       }
       userSelect.value = userObj.nama_user;
       comboInput.value = `${userObj.nama_user}${userObj.role && userObj.role !== "Petugas" ? " (" + userObj.role + ")" : ""}`;
-      const needPass = !!userObj.need_password;
-      if (passGroup) passGroup.style.display = needPass ? "block" : "none";
-      if (passHint) {
-        passHint.textContent = "(Wajib sandi database)";
-        passHint.style.color = "#f59e0b";
-      }
-      if (passInput) {
-        passInput.required = needPass;
-        if (!needPass) passInput.value = "";
-        else if (focusPass) setTimeout(() => passInput.focus(), 40);
-      }
     }
 
     function renderDropdown(filterText = "") {
@@ -375,52 +329,57 @@ async function initPopup() {
       }
     });
 
-    const btnToggleEye = document.getElementById("btn-toggle-login-pass");
-    if (btnToggleEye && passInput) {
-      btnToggleEye.addEventListener("click", () => {
-        const isPass = passInput.type === "password";
-        passInput.type = isPass ? "text" : "password";
-        const iconShow = document.getElementById("icon-eye-show");
-        const iconHide = document.getElementById("icon-eye-hide");
-        if (iconShow) iconShow.style.display = isPass ? "none" : "block";
-        if (iconHide) iconHide.style.display = isPass ? "block" : "none";
-      });
-    }
-
     loginForm.onsubmit = async (e) => {
       e.preventDefault();
       const namaUser = userSelect.value;
-      const pass = passInput ? passInput.value : "";
 
       if (!namaUser) {
         showAlert("Silakan pilih Nama Pegawai!", "error");
         return;
       }
 
-      submitBtn.disabled = true;
-      if (spinner) spinner.style.display = "inline";
       hideAlert();
+      let loggedUser = null;
 
-      const result = await loginEnco(namaUser, pass);
-      submitBtn.disabled = false;
-      if (spinner) spinner.style.display = "none";
-
-      if (result.success) {
-        try {
-          if (rememberOfficer?.checked) {
-            await chrome.storage.local.set({ enco_saved_officer: namaUser });
-          } else {
-            await chrome.storage.local.remove(["enco_saved_officer"]);
+      if (selectedUserObj?.need_password) {
+        const promptRes = await encoPasswordPrompt({
+          title: "Kata Sandi Petugas",
+          message: `Masukkan kata sandi untuk akun:\n${namaUser}`,
+          placeholder: "Masukkan kata sandi...",
+          confirmText: "Masuk →",
+          onVerify: async (pass) => {
+            const r = await loginEnco(namaUser, pass);
+            if (r.success) return { ok: true, user: r.user };
+            return { ok: false, error: r.error || "Kata sandi yang Anda masukkan salah!" };
           }
-        } catch (_) {}
-        isUiSessionUnlocked = true;
-        showAlert(`Login berhasil sebagai ${result.user.nama_user}`, "success");
-        setTimeout(() => {
-          checkEncoAuth();
-        }, 400);
+        });
+        if (!promptRes) return;
+        loggedUser = promptRes.result?.user || { nama_user: namaUser };
       } else {
-        showAlert(result.error || "Login gagal!", "error");
+        submitBtn.disabled = true;
+        if (spinner) spinner.style.display = "inline";
+        const result = await loginEnco(namaUser, "");
+        submitBtn.disabled = false;
+        if (spinner) spinner.style.display = "none";
+        if (!result.success) {
+          showAlert(result.error || "Login gagal!", "error");
+          return;
+        }
+        loggedUser = result.user;
       }
+
+      try {
+        if (rememberOfficer?.checked) {
+          await chrome.storage.local.set({ enco_saved_officer: namaUser });
+        } else {
+          await chrome.storage.local.remove(["enco_saved_officer"]);
+        }
+      } catch (_) {}
+      isUiSessionUnlocked = true;
+      showAlert(`Login berhasil sebagai ${loggedUser.nama_user}`, "success");
+      setTimeout(() => {
+        checkEncoAuth();
+      }, 300);
     };
 
     function showAlert(msg, type) {

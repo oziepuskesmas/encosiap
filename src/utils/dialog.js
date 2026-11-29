@@ -208,6 +208,201 @@ export function encoPrompt(message, defaultValue = "", opts = {}) {
   return showModal({ mode: "prompt", message, defaultValue, confirmText: "Simpan", cancelText: "Batal", ...opts });
 }
 
+export function encoPasswordPrompt({
+  title = "Masukkan Kata Sandi",
+  message = "",
+  placeholder = "Masukkan kata sandi...",
+  defaultValue = "",
+  confirmText = "Lanjut →",
+  cancelText = "Batal",
+  showRemember = false,
+  rememberChecked = false,
+  rememberLabel = "Ingat saya",
+  onVerify = null
+} = {}) {
+  return new Promise((resolve) => {
+    const existing = document.getElementById("enco-custom-modal-overlay");
+    if (existing) existing.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-custom-modal-overlay";
+    overlay.style.cssText = [
+      "position: fixed",
+      "inset: 0",
+      "background: rgba(2, 6, 23, 0.75)",
+      "backdrop-filter: blur(6px)",
+      "display: flex",
+      "align-items: center",
+      "justify-content: center",
+      "padding: 16px",
+      "z-index: 100000",
+      "animation: encoModalFadeIn 0.18s ease both",
+      "transition: opacity 0.16s ease"
+    ].join(";");
+
+    const card = document.createElement("div");
+    card.style.cssText = [
+      "width: 100%",
+      "max-width: 320px",
+      "background: linear-gradient(160deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98))",
+      "border: 1px solid rgba(52, 211, 153, 0.42)",
+      "border-radius: 14px",
+      "padding: 16px",
+      "box-shadow: 0 20px 44px rgba(2, 6, 23, 0.82)",
+      "color: #f8fafc",
+      "font-family: var(--font, system-ui, sans-serif)",
+      "animation: encoModalPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both",
+      "transition: opacity 0.16s ease, transform 0.16s ease"
+    ].join(";");
+
+    const header = document.createElement("div");
+    header.style.cssText = "display: flex; align-items: center; gap: 10px; margin-bottom: 10px;";
+
+    const iconWrap = document.createElement("div");
+    iconWrap.style.cssText = "width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.4); color: #34d399; font-size: 14px;";
+    iconWrap.textContent = "🔒";
+
+    const titleEl = document.createElement("div");
+    titleEl.textContent = title;
+    titleEl.style.cssText = "font-size: 13.5px; font-weight: 800; color: #f8fafc;";
+
+    header.appendChild(iconWrap);
+    header.appendChild(titleEl);
+    card.appendChild(header);
+
+    if (message) {
+      const msgEl = document.createElement("div");
+      msgEl.textContent = message;
+      msgEl.style.cssText = "font-size: 11.5px; line-height: 1.45; color: #cbd5e1; white-space: pre-line; margin-bottom: 11px;";
+      card.appendChild(msgEl);
+    }
+
+    const errEl = document.createElement("div");
+    errEl.style.cssText = "display: none; font-size: 11px; padding: 7px 9px; border-radius: 7px; margin-bottom: 9px; background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(248, 113, 113, 0.45); color: #fca5a5;";
+    card.appendChild(errEl);
+
+    const inputWrap = document.createElement("div");
+    inputWrap.style.cssText = "position: relative; display: flex; align-items: center; margin-bottom: 10px;";
+
+    const inputEl = document.createElement("input");
+    inputEl.type = "password";
+    inputEl.value = String(defaultValue || "");
+    inputEl.placeholder = placeholder;
+    inputEl.style.cssText = "width: 100%; box-sizing: border-box; height: 38px; padding: 0 36px 0 11px; border-radius: 9px; border: 1px solid rgba(52, 211, 153, 0.4); background: rgba(9, 13, 22, 0.92); color: #f8fafc; font-size: 12px; outline: none;";
+
+    const eyeBtn = document.createElement("button");
+    eyeBtn.type = "button";
+    eyeBtn.textContent = "👁";
+    eyeBtn.title = "Tampilkan / sembunyikan sandi";
+    eyeBtn.style.cssText = "position: absolute; right: 8px; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 13px; padding: 2px 4px;";
+    eyeBtn.addEventListener("click", () => {
+      const isPass = inputEl.type === "password";
+      inputEl.type = isPass ? "text" : "password";
+      eyeBtn.style.color = isPass ? "#34d399" : "#94a3b8";
+    });
+
+    inputWrap.appendChild(inputEl);
+    inputWrap.appendChild(eyeBtn);
+    card.appendChild(inputWrap);
+
+    let rememberChk = null;
+    if (showRemember) {
+      const remLabel = document.createElement("label");
+      remLabel.style.cssText = "display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 11px; color: #94a3b8; cursor: pointer; user-select: none;";
+      rememberChk = document.createElement("input");
+      rememberChk.type = "checkbox";
+      rememberChk.checked = !!rememberChecked;
+      rememberChk.style.cssText = "accent-color: #10b981; cursor: pointer;";
+      const remSpan = document.createElement("span");
+      remSpan.textContent = rememberLabel;
+      remLabel.appendChild(rememberChk);
+      remLabel.appendChild(remSpan);
+      card.appendChild(remLabel);
+    }
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px;";
+
+    let closed = false;
+    const cleanup = (val) => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey);
+      overlay.style.opacity = "0";
+      card.style.opacity = "0";
+      card.style.transform = "scale(0.95) translateY(6px)";
+      setTimeout(() => {
+        overlay.remove();
+        resolve(val);
+      }, 150);
+    };
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.textContent = cancelText;
+    cancelBtn.style.cssText = "padding: 7px 13px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.85); color: #cbd5e1; font-size: 11.5px; font-weight: 600; cursor: pointer;";
+    cancelBtn.addEventListener("click", () => cleanup(null));
+    actions.appendChild(cancelBtn);
+
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.textContent = confirmText;
+    okBtn.style.cssText = "padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(52, 211, 153, 0.55); background: linear-gradient(135deg, #059669, #0d9488); color: #ffffff; font-size: 11.5px; font-weight: 700; cursor: pointer;";
+
+    const submitHandler = async () => {
+      const val = inputEl.value || "";
+      const rem = rememberChk ? !!rememberChk.checked : false;
+      if (typeof onVerify === "function") {
+        okBtn.disabled = true;
+        const prevText = okBtn.textContent;
+        okBtn.textContent = "Memeriksa...";
+        errEl.style.display = "none";
+        try {
+          const res = await onVerify(val, rem);
+          if (res?.ok) {
+            cleanup({ password: val, remember: rem, result: res });
+            return;
+          }
+          errEl.textContent = res?.error || "Kata sandi salah!";
+          errEl.style.display = "block";
+          inputEl.focus();
+          inputEl.select();
+        } catch (err) {
+          errEl.textContent = err?.message || "Gagal memverifikasi sandi.";
+          errEl.style.display = "block";
+        } finally {
+          okBtn.disabled = false;
+          okBtn.textContent = prevText;
+        }
+      } else {
+        cleanup({ password: val, remember: rem });
+      }
+    };
+
+    okBtn.addEventListener("click", submitHandler);
+    actions.appendChild(okBtn);
+    card.appendChild(actions);
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    const onKey = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        cleanup(null);
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        submitHandler();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    setTimeout(() => {
+      inputEl.focus();
+      if (inputEl.value) inputEl.select();
+    }, 30);
+  });
+}
+
 export function installEncoDialogs() {
   window.encoAlert = encoAlert;
   window.encoConfirm = encoConfirm;
