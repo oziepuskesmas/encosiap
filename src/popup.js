@@ -31,7 +31,7 @@ import {
 } from "./services/encoSyncService.js";
 
 async function initPopup() {
-  document.getElementById("footer-version").textContent = "Version: 1.0.0";
+  document.getElementById("footer-version").textContent = "Tokozie";
 
   // Bersihkan log history lokal lama agar riwayat 100% bridged dengan ckgbankot Cloud R2
   chrome.storage.local.remove(["enco_log_history"]).catch(() => {});
