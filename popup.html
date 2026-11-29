@@ -19,15 +19,15 @@
       <div class="enco-login-container" style="gap: 14px; max-width: 336px;">
 
         <!-- Minimalist Brand Header -->
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 2px;">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4);" />
-            <div>
-              <div style="font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.15;">Masuk ke ENCO</div>
-              <div style="font-size: 11px; color: #94a3b8; margin-top: 1px;">Entry CKG &amp; ASIK Otomatis</div>
+        <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; box-sizing: border-box;">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4); flex-shrink: 0;" />
+            <div style="min-width: 0;">
+              <div style="font-size: 14.5px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.2;">Masuk ke ENCO</div>
+              <div style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">Entry CKG &amp; ASIK Otomatis</div>
             </div>
           </div>
-          <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 8px; border-radius: 999px;">
+          <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">
             Step 1/2
           </span>
         </div>
@@ -106,15 +106,15 @@
       <div class="enco-login-container" style="gap: 14px; max-width: 336px;">
 
         <!-- Minimalist Brand Header + Step -->
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 2px;">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4);" />
-            <div>
-              <div style="font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.15;">Masuk ke ENCO</div>
-              <div style="font-size: 11px; color: #94a3b8; margin-top: 1px;">Puskesmas Banjaran Kota</div>
+        <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; box-sizing: border-box;">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4); flex-shrink: 0;" />
+            <div style="min-width: 0;">
+              <div style="font-size: 14.5px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.2;">Masuk ke ENCO</div>
+              <div style="font-size: 10.5px; color: #94a3b8; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Puskesmas Banjaran Kota</div>
             </div>
           </div>
-          <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 8px; border-radius: 999px;">
+          <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">
             Step 2/2
           </span>
         </div>
@@ -157,11 +157,11 @@
 
             <!-- Password Field (muncul otomatis hanya jika akun butuh password) -->
             <div id="enco-login-pass-group" class="enco-login-field" style="display: none;">
-              <div class="enco-login-label-row">
-                <label for="enco-login-password" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
+              <div class="enco-login-label-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                <label for="enco-login-password" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0; white-space: nowrap;">
                   Kata Sandi
                 </label>
-                <span id="enco-pass-hint" class="enco-pass-hint" style="font-size: 10px;">(Wajib sandi)</span>
+                <span id="enco-pass-hint" class="enco-pass-hint" style="font-size: 10px; white-space: nowrap;">(Wajib sandi)</span>
               </div>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

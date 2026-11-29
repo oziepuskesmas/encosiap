@@ -207,7 +207,7 @@ async function initPopup() {
       userSelect.value = userObj.nama_user;
       comboInput.value = `${userObj.nama_user}${userObj.role && userObj.role !== "Petugas" ? " (" + userObj.role + ")" : ""}`;
       const needPass = !!userObj.need_password;
-      if (passGroup) passGroup.style.display = needPass ? "flex" : "none";
+      if (passGroup) passGroup.style.display = needPass ? "block" : "none";
       if (passHint) {
         passHint.textContent = "(Wajib sandi database)";
         passHint.style.color = "#f59e0b";
