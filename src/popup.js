@@ -52,9 +52,23 @@ async function initPopup() {
   }
 
   const mainScreen = document.getElementById("main-screen");
+  const portalScreen = document.getElementById("enco-portal-screen");
   const loginScreen = document.getElementById("enco-login-screen");
+  const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
+  const btnBackToPortal = document.getElementById("btn-back-to-portal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
+
+  btnPortalPuskesmas?.addEventListener("click", () => {
+    if (portalScreen) portalScreen.style.display = "none";
+    if (loginScreen) loginScreen.style.display = "flex";
+    initEncoLoginForm();
+  });
+
+  btnBackToPortal?.addEventListener("click", () => {
+    if (loginScreen) loginScreen.style.display = "none";
+    if (portalScreen) portalScreen.style.display = "flex";
+  });
 
   async function checkEncoAuth() {
     const user = await getLoggedEncoUser();
@@ -64,11 +78,19 @@ async function initPopup() {
         mainScreen.style.display = "none";
       }
       if (loginScreen) {
-        loginScreen.style.display = "flex";
+        loginScreen.style.display = "none";
       }
-      initEncoLoginForm();
+      if (portalScreen) {
+        portalScreen.style.display = "flex";
+      } else if (loginScreen) {
+        loginScreen.style.display = "flex";
+        initEncoLoginForm();
+      }
       return false;
     } else {
+      if (portalScreen) {
+        portalScreen.style.display = "none";
+      }
       if (loginScreen) {
         loginScreen.style.display = "none";
       }
