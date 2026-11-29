@@ -27,7 +27,8 @@ import {
   fetchEncoUsers,
   loginEnco,
   getLoggedEncoUser,
-  logoutEnco
+  logoutEnco,
+  verifyPuskesmasGate
 } from "./services/encoSyncService.js";
 
 async function initPopup() {
@@ -55,14 +56,45 @@ async function initPopup() {
   const portalScreen = document.getElementById("enco-portal-screen");
   const loginScreen = document.getElementById("enco-login-screen");
   const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
+  const gateForm = document.getElementById("enco-gate-form");
+  const gatePasswordInput = document.getElementById("enco-gate-password");
+  const gateAlert = document.getElementById("enco-gate-alert");
+  const gateSubmitBtn = document.getElementById("btn-enco-gate-submit");
   const btnBackToPortal = document.getElementById("btn-back-to-portal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
 
   btnPortalPuskesmas?.addEventListener("click", () => {
-    if (portalScreen) portalScreen.style.display = "none";
-    if (loginScreen) loginScreen.style.display = "flex";
-    initEncoLoginForm();
+    if (gateForm) {
+      const willShow = gateForm.style.display === "none";
+      gateForm.style.display = willShow ? "block" : "none";
+      if (gateAlert) gateAlert.style.display = "none";
+      if (willShow) setTimeout(() => gatePasswordInput?.focus(), 50);
+    }
+  });
+
+  gateForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pass = gatePasswordInput?.value || "";
+    if (gateSubmitBtn) gateSubmitBtn.disabled = true;
+    if (gateAlert) gateAlert.style.display = "none";
+
+    const res = await verifyPuskesmasGate(pass);
+    if (gateSubmitBtn) gateSubmitBtn.disabled = false;
+
+    if (res.success) {
+      if (gatePasswordInput) gatePasswordInput.value = "";
+      if (gateForm) gateForm.style.display = "none";
+      if (portalScreen) portalScreen.style.display = "none";
+      if (loginScreen) loginScreen.style.display = "flex";
+      initEncoLoginForm();
+    } else if (gateAlert) {
+      gateAlert.textContent = res.error || "Kata sandi salah!";
+      gateAlert.style.display = "block";
+      gateAlert.style.background = "rgba(239, 68, 68, 0.2)";
+      gateAlert.style.border = "1px solid rgba(239, 68, 68, 0.5)";
+      gateAlert.style.color = "#fca5a5";
+    }
   });
 
   btnBackToPortal?.addEventListener("click", () => {

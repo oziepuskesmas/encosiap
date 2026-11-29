@@ -137,6 +137,25 @@ export async function logoutEnco() {
   await chrome.storage.local.remove(["enco_user_session"]);
 }
 
+export async function verifyPuskesmasGate(password) {
+  const pass = String(password || "").trim();
+  if (!pass) return { success: false, error: "Kata sandi gerbang wajib diisi." };
+  try {
+    const res = await fetch(`${CKG_API_BASE}/api/maintenance/verify-gate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pass })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success) {
+      return { success: true };
+    }
+    return { success: false, error: data?.error || "Kata sandi gerbang Puskesmas salah!" };
+  } catch (err) {
+    return { success: false, error: `Gagal terhubung ke server: ${err.message}` };
+  }
+}
+
 // Antrean batch sinkronisasi pasien untuk menghindari saturasi koneksi HTTP
 let pendingPatientQueue = [];
 let patientSyncTimer = null;

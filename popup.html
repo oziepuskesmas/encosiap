@@ -14,58 +14,50 @@
     <link rel="stylesheet" href="src/styles/popup.css" />
   </head>
   <body>
-    <!-- ── ENCO Portal Selection Gate (Mirip ckgbankot.web.id) ──── -->
+    <!-- ── ENCO Portal Selection Gate (Simpel + Password Gerbang) ──── -->
     <div id="enco-portal-screen" class="enco-login-screen" style="display: none;">
-      <div class="enco-login-container">
-        <div class="enco-login-header">
-          <div class="enco-login-avatar-wrap">
-            <img src="icons/icon128.png" alt="ENCO" class="enco-login-avatar" />
-            <span class="enco-login-avatar-ring"></span>
+      <div class="enco-login-container" style="gap: 12px;">
+        <div style="text-align: center; margin-bottom: 4px;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #34d399; text-transform: uppercase; margin-bottom: 4px;">
+            Portal CKG • ckgbankot.web.id
           </div>
-          <div class="enco-login-status-badge" style="border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
-            <span class="pulse-dot" style="background: #10b981;"></span>
-            <span>PORTAL GERBANG AKSES</span>
-          </div>
-          <h1 class="enco-login-title">ENCO</h1>
-          <p class="enco-login-subtitle">Sistem Informasi CKG Puskesmas Banjaran Kota</p>
+          <div style="font-size: 16px; font-weight: 800; color: #f8fafc;">Pilih Portal Akses</div>
         </div>
 
-        <!-- Portal 1: Puskesmas Banjaran Kota -->
-        <div class="enco-login-card" style="border: 1.5px solid rgba(16, 185, 129, 0.55); background: linear-gradient(160deg, rgba(6, 78, 59, 0.35), rgba(15, 23, 42, 0.92));">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-            <div class="enco-login-card__icon-wrap" style="background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #34d399;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 21h18"/>
-                <path d="M5 21V7l8-4v18"/>
-                <path d="M19 21V11l-6-4"/>
-                <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/>
-              </svg>
+        <!-- Portal 1: Puskesmas Banjaran Kota (Simpel) -->
+        <div class="enco-login-card" style="padding: 14px; border: 1.5px solid rgba(16, 185, 129, 0.45); background: rgba(15, 23, 42, 0.92);">
+          <button type="button" id="btn-portal-puskesmas" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #059669, #10b981); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 21h18"/>
+                  <path d="M5 21V7l8-4v18"/>
+                  <path d="M19 21V11l-6-4"/>
+                </svg>
+              </div>
+              <div>
+                <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">Puskesmas Banjaran Kota</div>
+                <div style="font-size: 10.5px; color: #94a3b8;">Portal Staf &amp; Tenaga Kesehatan</div>
+              </div>
             </div>
-            <span style="font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; padding: 4px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; text-transform: uppercase;">
-              ● Internal Puskesmas
-            </span>
-          </div>
-
-          <div style="margin-bottom: 12px;">
-            <div style="font-size: 15px; font-weight: 800; color: #f8fafc; margin-bottom: 4px;">
-              Puskesmas Banjaran Kota
-            </div>
-            <div style="font-size: 11px; line-height: 1.45; color: #cbd5e1;">
-              Pintu masuk tenaga kesehatan, dokter, perawat, bidan, nutrisionis, analis lab, dan staf program internal puskesmas.
-            </div>
-          </div>
-
-          <button type="button" id="btn-portal-puskesmas" class="enco-login-btn" style="background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.3);">
-            <span>Buka Portal Pegawai</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="5" y1="12" x2="19" y2="12"/>
-              <polyline points="12 5 19 12 12 19"/>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
             </svg>
           </button>
 
-          <div style="margin-top: 10px; text-align: center; font-size: 10px; color: #94a3b8;">
-            🔒 Terhubung ke gerbang akses <a href="https://ckgbankot.web.id" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 600;">ckgbankot.web.id</a>
-          </div>
+          <!-- Form Password Gerbang (muncul saat portal diklik) -->
+          <form id="enco-gate-form" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(148, 163, 184, 0.25);">
+            <div id="enco-gate-alert" style="display: none; font-size: 11px; padding: 7px 9px; border-radius: 6px; margin-bottom: 8px;"></div>
+            <label for="enco-gate-password" style="display: block; font-size: 11px; color: #cbd5e1; font-weight: 600; margin-bottom: 6px;">
+              Kata Sandi Gerbang Puskesmas:
+            </label>
+            <div style="display: flex; gap: 6px;">
+              <input type="password" id="enco-gate-password" class="enco-login-input" placeholder="Masukkan sandi gerbang..." style="padding-left: 10px; height: 34px; font-size: 12px;" required />
+              <button type="submit" id="btn-enco-gate-submit" class="enco-login-btn" style="width: auto; padding: 0 14px; height: 34px; font-size: 11.5px; background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; white-space: nowrap;">
+                Masuk
+              </button>
+            </div>
+          </form>
         </div>
 
         <div class="enco-login-footer">
