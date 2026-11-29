@@ -384,7 +384,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       if (!currentPelayananSessions.length) return;
       const latest = currentPelayananSessions[0];
       const fileName = latest.fileName || "Sesi Pelayanan";
-      if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnPelayananDeleteActiveSession.disabled = true;
       try {
@@ -422,7 +422,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       }
       const target = currentPelayananSessions.find(s => s.id === selectedId);
       const fileName = target?.fileName || "Sesi Riwayat";
-      if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnPelayananDeleteOlderSession.disabled = true;
       try {

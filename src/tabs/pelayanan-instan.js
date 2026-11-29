@@ -678,7 +678,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
       document.getElementById("btn-instan-delete-active-session")?.addEventListener("click", async () => {
         const fileName = latestSession.fileName || "Sesi Pasien";
-        if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+        if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
         try {
           await deleteLogEntry("pasien", latestSession.id);
           const activeLogId = await getActiveLogId("pasien");
@@ -709,7 +709,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
         }
         const target = history.find(s => s.id === targetId);
         const fileName = target?.fileName || "Sesi Riwayat";
-        if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+        if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
         try {
           await deleteLogEntry("pasien", targetId);
           await renderModeSelection();
@@ -1016,9 +1016,10 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
       // Fallback ke scan DOM hanya jika user setuju setelah API gagal 2x
       if (!scanned) {
-        const useDom = confirm(
+        const useDom = await window.encoConfirm(
           `Scan API ASIK gagal (${lastApiErr}).\n\n` +
-          `Gunakan scan tabel DOM sebagai cadangan? (Lebih lambat untuk antrean banyak)`
+          `Gunakan scan tabel DOM sebagai cadangan? (Lebih lambat untuk antrean banyak)`,
+          { title: "Scan API Gagal", confirmText: "Gunakan DOM" }
         );
         if (!useDom) {
           await renderModeSelection();
@@ -1911,7 +1912,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     if (deleteDatabaseBtn) {
       deleteDatabaseBtn.addEventListener("click", async () => {
         if (selectedCategory === "ASIK_LIVE") {
-          if (!confirm("Kosongkan antrean web ASIK ini?")) return;
+          if (!(await window.encoConfirm("Kosongkan antrean web ASIK ini?", { title: "Kosongkan Antrean", confirmText: "Kosongkan", danger: true }))) return;
           records = [];
           currentInstanPage = 1;
           saveRecordsToSession();
@@ -1921,7 +1922,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           return;
         }
 
-        if (!confirm("Kosongkan antrean database pasien ini?")) return;
+        if (!(await window.encoConfirm("Kosongkan antrean database pasien ini?", { title: "Kosongkan Antrean", confirmText: "Kosongkan", danger: true }))) return;
         records = [];
         selectedSekolah = "";
         selectedKelas = "";

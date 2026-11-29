@@ -307,7 +307,7 @@ export function init({ konfigurasi } = {}) {
     btnDeleteActiveSession.addEventListener("click", async () => {
       if (!currentLatestSession?.id) return;
       const fileName = currentLatestSession.fileName || "Sesi Pendaftaran";
-      if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnDeleteActiveSession.disabled = true;
       try {
@@ -337,7 +337,7 @@ export function init({ konfigurasi } = {}) {
       }
       const target = currentCategorySessions.find(s => s.id === selectedId);
       const fileName = target?.fileName || "Sesi Riwayat";
-      if (!confirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`)) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnDeleteOlderSession.disabled = true;
       try {
@@ -382,7 +382,7 @@ export function init({ konfigurasi } = {}) {
 
   async function handleLoadFromCkgBankot(chosenCategory) {
     if (patients && patients.length > 0) {
-      const ok = confirm(`Saat ini ada ${patients.length} data pasien di antrean. Apakah Anda yakin ingin memuat antrean baru dari Cloud CKG Bankot (data saat ini akan diganti)?`);
+      const ok = await window.encoConfirm(`Saat ini ada ${patients.length} data pasien di antrean. Apakah Anda yakin ingin memuat antrean baru dari Cloud CKG Bankot (data saat ini akan diganti)?`, { title: "Ganti Antrean", confirmText: "Ya, Ganti" });
       if (!ok) return;
     }
 

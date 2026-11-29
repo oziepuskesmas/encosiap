@@ -913,13 +913,14 @@ export function initDaftarLayani() {
 
     const dryRun = chkDryRun.checked;
     if (!dryRun && jobs.length > 0) {
-      const confirmRun = confirm(
+      const confirmRun = await window.encoConfirm(
         `PERINGATAN: ONE-STOP CKG AKAN DIJALANKAN!\n\n` +
         `Tab Filter: ${filterLabelMap[activeFilter]}\n` +
         `Sebanyak ${jobs.length} pasien akan:\n` +
         `1. DIDAFTARKAN BARU ke server CKG Kemkes\n` +
         `2. LANGSUNG DIPERIKSA dan DISELESAIKAN layanannya.\n\n` +
-        `Lanjutkan proses sekarang?`
+        `Lanjutkan proses sekarang?`,
+        { title: "Konfirmasi One-Stop CKG", confirmText: "Ya, Jalankan" }
       );
       if (!confirmRun) return;
     }

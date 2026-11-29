@@ -30,8 +30,10 @@ import {
   logoutEnco,
   verifyPuskesmasGate
 } from "./services/encoSyncService.js";
+import { installEncoDialogs, encoConfirm, encoPrompt } from "./utils/dialog.js";
 
 async function initPopup() {
+  installEncoDialogs();
   document.getElementById("footer-version").textContent = "Tokozie";
 
   // Bersihkan log history lokal lama agar riwayat 100% bridged dengan ckgbankot Cloud R2
@@ -170,7 +172,7 @@ async function initPopup() {
   }
 
   logoutBtn?.addEventListener("click", async () => {
-    if (confirm("Apakah Anda yakin ingin keluar dari akun ENCO?")) {
+    if (await encoConfirm("Apakah Anda yakin ingin keluar dari akun ENCO?", { title: "Keluar Akun", confirmText: "Keluar", danger: true })) {
       await logoutEnco();
       location.reload();
     }
@@ -1393,7 +1395,7 @@ async function initPopup() {
       `;
       btnDelete.addEventListener("click", async e => {
         e.stopPropagation();
-        if (confirm("Hapus catatan log ini?")) {
+        if (await encoConfirm("Hapus catatan log ini?", { title: "Hapus Log", confirmText: "Hapus", danger: true })) {
           await deleteLogEntry(currentMenu, entry.id);
           renderHistorySidebar(currentTabKey);
           updateReportBadge(currentMenu);
@@ -1536,7 +1538,7 @@ async function initPopup() {
       }
     }
 
-    const customName = prompt("Masukkan nama untuk sesi ini (opsional):", "");
+    const customName = await encoPrompt("Masukkan nama untuk sesi ini (opsional):", "", { title: "Buat Sesi Baru" });
     if (customName === null) return; // User batalkan
 
     let created = false;
@@ -1574,7 +1576,7 @@ async function initPopup() {
       }
     }
 
-    const confirmEnd = confirm("Akhiri sesi aktif ini? Riwayat sesi akan tetap tersimpan dan bot siap memulai sesi baru.");
+    const confirmEnd = await encoConfirm("Akhiri sesi aktif ini? Riwayat sesi akan tetap tersimpan dan bot siap memulai sesi baru.", { title: "Akhiri Sesi", confirmText: "Akhiri", danger: true });
     if (!confirmEnd) return;
 
     let ended = false;
@@ -1596,7 +1598,7 @@ async function initPopup() {
   const btnClearHistory = document.getElementById("btn-clear-history");
   if (btnClearHistory) {
     btnClearHistory.addEventListener("click", async () => {
-      if (confirm(`Bersihkan semua log history untuk menu ${currentMenu.toUpperCase()}?`)) {
+      if (await encoConfirm(`Bersihkan semua log history untuk menu ${currentMenu.toUpperCase()}?`, { title: "Bersihkan Riwayat", confirmText: "Bersihkan", danger: true })) {
         await clearHistory(currentMenu);
         renderHistorySidebar(currentTabKey);
       }
