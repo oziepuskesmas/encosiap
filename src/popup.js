@@ -1013,6 +1013,77 @@ async function initPopup() {
 
   const REPORT_PAGE_SIZE = 3;
   let reportCurrentPage = 1;
+  const HISTORY_PAGE_SIZE = 3;
+  let historyCurrentPage = 1;
+  let historyLastMenu = "";
+
+  function buildPaginationBar({ currentPage, totalPages, totalItems, unitLabel, onPageChange }) {
+    const pagerWrap = document.createElement("div");
+    pagerWrap.style.cssText = "display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 12px;";
+
+    const btnRow = document.createElement("div");
+    btnRow.style.cssText = "display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px;";
+
+    const makePageBtn = (label, targetPage, { active = false, disabled = false } = {}) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.disabled = disabled;
+      b.style.cssText = [
+        "min-width: 28px",
+        "height: 26px",
+        "padding: 0 7px",
+        "border-radius: 7px",
+        "font-size: 11px",
+        "font-weight: 700",
+        `cursor: ${disabled ? "not-allowed" : "pointer"}`,
+        `opacity: ${disabled ? "0.4" : "1"}`,
+        active
+          ? "background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #ffffff; border: 1px solid #38bdf8;"
+          : "background: rgba(30, 41, 59, 0.85); color: #cbd5e1; border: 1px solid rgba(56, 189, 248, 0.22);"
+      ].join(";");
+      if (!disabled && !active) {
+        b.addEventListener("click", () => onPageChange(targetPage));
+      }
+      return b;
+    };
+
+    btnRow.appendChild(makePageBtn("‹", currentPage - 1, { disabled: currentPage <= 1 }));
+
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let p = 1; p <= totalPages; p++) pages.push(p);
+    } else {
+      pages.push(1);
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+      if (start > 2) pages.push("...");
+      for (let p = start; p <= end; p++) pages.push(p);
+      if (end < totalPages - 1) pages.push("...");
+      pages.push(totalPages);
+    }
+
+    pages.forEach(p => {
+      if (p === "...") {
+        const dots = document.createElement("span");
+        dots.textContent = "…";
+        dots.style.cssText = "color: #64748b; font-size: 11px; padding: 0 3px;";
+        btnRow.appendChild(dots);
+      } else {
+        btnRow.appendChild(makePageBtn(String(p), p, { active: p === currentPage }));
+      }
+    });
+
+    btnRow.appendChild(makePageBtn("›", currentPage + 1, { disabled: currentPage >= totalPages }));
+
+    const info = document.createElement("div");
+    info.style.cssText = "font-size: 10px; color: #94a3b8;";
+    info.textContent = `Halaman ${currentPage} / ${totalPages} (${totalItems} ${unitLabel})`;
+
+    pagerWrap.appendChild(btnRow);
+    pagerWrap.appendChild(info);
+    return pagerWrap;
+  }
 
   function renderReportItemsList() {
     const listEl = document.getElementById("report-list");
@@ -1185,76 +1256,19 @@ async function initPopup() {
     listEl.appendChild(fragment);
 
     if (totalPages > 1) {
-      const pagerWrap = document.createElement("div");
-      pagerWrap.id = "report-pagination-wrap";
-      pagerWrap.style.cssText = "display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 12px;";
-
-      const btnRow = document.createElement("div");
-      btnRow.style.cssText = "display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px;";
-
-      const makePageBtn = (label, targetPage, { active = false, disabled = false } = {}) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = label;
-        b.disabled = disabled;
-        b.style.cssText = [
-          "min-width: 28px",
-          "height: 26px",
-          "padding: 0 7px",
-          "border-radius: 7px",
-          "font-size: 11px",
-          "font-weight: 700",
-          `cursor: ${disabled ? "not-allowed" : "pointer"}`,
-          `opacity: ${disabled ? "0.4" : "1"}`,
-          active
-            ? "background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #ffffff; border: 1px solid #38bdf8;"
-            : "background: rgba(30, 41, 59, 0.85); color: #cbd5e1; border: 1px solid rgba(56, 189, 248, 0.22);"
-        ].join(";");
-        if (!disabled && !active) {
-          b.addEventListener("click", () => {
-            reportCurrentPage = targetPage;
-            renderReportItemsList();
-            listEl.scrollTop = 0;
-          });
-        }
-        return b;
-      };
-
-      btnRow.appendChild(makePageBtn("‹", reportCurrentPage - 1, { disabled: reportCurrentPage <= 1 }));
-
-      const pages = [];
-      if (totalPages <= 7) {
-        for (let p = 1; p <= totalPages; p++) pages.push(p);
-      } else {
-        pages.push(1);
-        const start = Math.max(2, reportCurrentPage - 1);
-        const end = Math.min(totalPages - 1, reportCurrentPage + 1);
-        if (start > 2) pages.push("...");
-        for (let p = start; p <= end; p++) pages.push(p);
-        if (end < totalPages - 1) pages.push("...");
-        pages.push(totalPages);
-      }
-
-      pages.forEach(p => {
-        if (p === "...") {
-          const dots = document.createElement("span");
-          dots.textContent = "…";
-          dots.style.cssText = "color: #64748b; font-size: 11px; padding: 0 3px;";
-          btnRow.appendChild(dots);
-        } else {
-          btnRow.appendChild(makePageBtn(String(p), p, { active: p === reportCurrentPage }));
+      const pager = buildPaginationBar({
+        currentPage: reportCurrentPage,
+        totalPages,
+        totalItems: items.length,
+        unitLabel: "pasien",
+        onPageChange: (targetPage) => {
+          reportCurrentPage = targetPage;
+          renderReportItemsList();
+          listEl.scrollTop = 0;
         }
       });
-
-      btnRow.appendChild(makePageBtn("›", reportCurrentPage + 1, { disabled: reportCurrentPage >= totalPages }));
-
-      const info = document.createElement("div");
-      info.style.cssText = "font-size: 10px; color: #94a3b8;";
-      info.textContent = `Halaman ${reportCurrentPage} / ${totalPages} (${items.length} pasien)`;
-
-      pagerWrap.appendChild(btnRow);
-      pagerWrap.appendChild(info);
-      listEl.appendChild(pagerWrap);
+      pager.id = "report-pagination-wrap";
+      listEl.appendChild(pager);
     }
   }
 
@@ -1407,9 +1421,20 @@ async function initPopup() {
     if (historyList) historyList.hidden = false;
     if (!historyList) return;
 
+    if (historyLastMenu !== currentMenu) {
+      historyLastMenu = currentMenu;
+      historyCurrentPage = 1;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(list.length / HISTORY_PAGE_SIZE));
+    if (historyCurrentPage > totalPages) historyCurrentPage = totalPages;
+    if (historyCurrentPage < 1) historyCurrentPage = 1;
+    const startIndex = (historyCurrentPage - 1) * HISTORY_PAGE_SIZE;
+    const pageList = list.slice(startIndex, startIndex + HISTORY_PAGE_SIZE);
+
     historyList.innerHTML = "";
 
-    list.forEach(entry => {
+    pageList.forEach(entry => {
       const card = document.createElement("div");
       const isActive = entry.id === activeId;
       card.className = `history-card${isActive ? " history-card--active" : ""}`;
@@ -1566,6 +1591,22 @@ async function initPopup() {
 
       historyList.appendChild(card);
     });
+
+    if (totalPages > 1) {
+      const pager = buildPaginationBar({
+        currentPage: historyCurrentPage,
+        totalPages,
+        totalItems: list.length,
+        unitLabel: "sesi",
+        onPageChange: (targetPage) => {
+          historyCurrentPage = targetPage;
+          renderHistorySidebar(tabKey);
+          historyList.scrollTop = 0;
+        }
+      });
+      pager.id = "history-pagination-wrap";
+      historyList.appendChild(pager);
+    }
   }
 
   const btnNewSession = document.getElementById("btn-new-session");
