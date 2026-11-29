@@ -118,6 +118,17 @@ async function initPopup() {
     }
   });
 
+  const btnToggleGatePass = document.getElementById("btn-toggle-gate-pass");
+  btnToggleGatePass?.addEventListener("click", () => {
+    if (!gatePasswordInput) return;
+    const isPass = gatePasswordInput.type === "password";
+    gatePasswordInput.type = isPass ? "text" : "password";
+    const s = document.getElementById("gate-eye-show");
+    const h = document.getElementById("gate-eye-hide");
+    if (s) s.style.display = isPass ? "none" : "block";
+    if (h) h.style.display = isPass ? "block" : "none";
+  });
+
   btnBackToPortal?.addEventListener("click", () => {
     if (loginScreen) loginScreen.style.display = "none";
     if (portalScreen) portalScreen.style.display = "flex";
@@ -167,6 +178,8 @@ async function initPopup() {
 
   async function initEncoLoginForm() {
     const userSelect = document.getElementById("enco-login-select-user");
+    const userSearch = document.getElementById("enco-login-search-user");
+    const rememberOfficer = document.getElementById("enco-login-remember");
     const passHint = document.getElementById("enco-pass-hint");
     const passInput = document.getElementById("enco-login-password");
     const loginForm = document.getElementById("enco-login-form");
@@ -176,23 +189,58 @@ async function initPopup() {
 
     if (!userSelect || !loginForm) return;
 
+    let allUsers = [];
+    function renderUserOptions(filterText = "", preferName = "") {
+      const q = String(filterText || "").trim().toLowerCase();
+      const prevVal = preferName || userSelect.value;
+      const filtered = q
+        ? allUsers.filter(u => String(u.nama_user || "").toLowerCase().includes(q) || String(u.role || "").toLowerCase().includes(q))
+        : allUsers;
+
+      userSelect.innerHTML = filtered.length
+        ? `<option value="">-- Pilih Pegawai (${filtered.length}) --</option>`
+        : `<option value="">-- Tidak ada nama cocok --</option>`;
+
+      filtered.forEach(u => {
+        const opt = document.createElement("option");
+        opt.value = u.nama_user;
+        opt.dataset.needPass = u.need_password ? "true" : "false";
+        opt.textContent = `${u.nama_user}${u.role && u.role !== "Petugas" ? " (" + u.role + ")" : ""}`;
+        userSelect.appendChild(opt);
+      });
+
+      if (q && filtered.length === 1) {
+        userSelect.value = filtered[0].nama_user;
+        userSelect.dispatchEvent(new Event("change"));
+      } else if (prevVal && filtered.some(u => u.nama_user === prevVal)) {
+        userSelect.value = prevVal;
+        userSelect.dispatchEvent(new Event("change"));
+      }
+    }
+
     try {
-      const users = await fetchEncoUsers();
+      const [users, savedObj] = await Promise.all([
+        fetchEncoUsers(),
+        chrome.storage.local.get(["enco_saved_officer"]).catch(() => ({}))
+      ]);
       if (users && users.length > 0) {
-        userSelect.innerHTML = '<option value="">-- Pilih Nama Pegawai / Petugas --</option>';
-        users.forEach(u => {
-          const opt = document.createElement("option");
-          opt.value = u.nama_user;
-          opt.dataset.needPass = u.need_password ? "true" : "false";
-          opt.textContent = `${u.nama_user}${u.role && u.role !== 'Petugas' ? ' (' + u.role + ')' : ''}`;
-          userSelect.appendChild(opt);
-        });
+        allUsers = users;
+        const savedName = savedObj?.enco_saved_officer || "";
+        if (rememberOfficer && savedName) rememberOfficer.checked = true;
+        renderUserOptions(userSearch?.value || "", savedName);
       } else {
         userSelect.innerHTML = '<option value="">Gagal memuat pegawai (periksa koneksi)</option>';
       }
     } catch (e) {
       userSelect.innerHTML = `<option value="">Error: ${e.message}</option>`;
     }
+
+    if (loginForm.dataset.bound === "1") return;
+    loginForm.dataset.bound = "1";
+
+    userSearch?.addEventListener("input", () => {
+      renderUserOptions(userSearch.value);
+    });
 
     userSelect.addEventListener("change", () => {
       const selected = userSelect.options[userSelect.selectedIndex];
@@ -237,6 +285,13 @@ async function initPopup() {
       if (spinner) spinner.style.display = "none";
 
       if (result.success) {
+        try {
+          if (rememberOfficer?.checked) {
+            await chrome.storage.local.set({ enco_saved_officer: namaUser });
+          } else {
+            await chrome.storage.local.remove(["enco_saved_officer"]);
+          }
+        } catch (_) {}
         showAlert(`Login berhasil sebagai ${result.user.nama_user}`, "success");
         setTimeout(() => {
           checkEncoAuth();
