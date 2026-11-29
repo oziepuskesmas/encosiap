@@ -55,8 +55,71 @@ async function initPopup() {
   }
 
   const mainScreen = document.getElementById("main-screen");
+  const updateScreen = document.getElementById("enco-update-screen");
+  const updateTitleEl = document.getElementById("enco-update-title");
+  const updateDescEl = document.getElementById("enco-update-desc");
+  const updateActionsEl = document.getElementById("enco-update-actions");
+  const btnRecheckUpdate = document.getElementById("btn-recheck-update");
   const portalScreen = document.getElementById("enco-portal-screen");
   const loginScreen = document.getElementById("enco-login-screen");
+  let isUiSessionUnlocked = false;
+
+  function compareSemver(a, b) {
+    const pa = String(a || "0").split(".").map(n => parseInt(n, 10) || 0);
+    const pb = String(b || "0").split(".").map(n => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const na = pa[i] || 0;
+      const nb = pb[i] || 0;
+      if (na > nb) return 1;
+      if (na < nb) return -1;
+    }
+    return 0;
+  }
+
+  async function checkGithubMandatoryUpdate() {
+    if (!updateScreen) return true;
+    const localVer = chrome.runtime.getManifest()?.version || "1.0.0";
+    if (mainScreen) { mainScreen.hidden = true; mainScreen.style.display = "none"; }
+    if (portalScreen) portalScreen.style.display = "none";
+    if (loginScreen) loginScreen.style.display = "none";
+    updateScreen.style.display = "flex";
+    if (updateTitleEl) updateTitleEl.textContent = "Memeriksa Pembaruan...";
+    if (updateDescEl) updateDescEl.textContent = `Versi terpasang: v${localVer}`;
+    if (updateActionsEl) updateActionsEl.style.display = "none";
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000);
+      const res = await fetch(`https://raw.githubusercontent.com/oziepuskesmas/encosiap/main/manifest.json?t=${Date.now()}`, {
+        cache: "no-store",
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const remoteManifest = await res.json();
+        const remoteVer = String(remoteManifest?.version || "").trim();
+        if (remoteVer && compareSemver(remoteVer, localVer) > 0) {
+          if (updateTitleEl) updateTitleEl.textContent = `Update Wajib Tersedia (v${remoteVer})`;
+          if (updateDescEl) {
+            updateDescEl.textContent = `Versi Anda saat ini v${localVer}. Silakan download versi terbaru dari GitHub, ekstrak/pull, lalu reload ekstensi ENCO untuk melanjutkan.`;
+          }
+          if (updateActionsEl) updateActionsEl.style.display = "flex";
+          return false;
+        }
+      }
+    } catch (_) {
+      // Jika offline/timeout, tetap lanjutkan ke Portal/Login agar operasional tidak terblokir
+    }
+
+    updateScreen.style.display = "none";
+    return true;
+  }
+
+  btnRecheckUpdate?.addEventListener("click", async () => {
+    const ok = await checkGithubMandatoryUpdate();
+    if (ok) await checkEncoAuth();
+  });
   const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
   const gateForm = document.getElementById("enco-gate-form");
   const gatePasswordInput = document.getElementById("enco-gate-password");
@@ -139,7 +202,7 @@ async function initPopup() {
 
   async function checkEncoAuth() {
     const user = await getLoggedEncoUser();
-    if (!user || !user.nama_user) {
+    if (!isUiSessionUnlocked || !user || !user.nama_user) {
       if (mainScreen) {
         mainScreen.hidden = true;
         mainScreen.style.display = "none";
@@ -350,6 +413,7 @@ async function initPopup() {
             await chrome.storage.local.remove(["enco_saved_officer"]);
           }
         } catch (_) {}
+        isUiSessionUnlocked = true;
         showAlert(`Login berhasil sebagai ${result.user.nama_user}`, "success");
         setTimeout(() => {
           checkEncoAuth();
@@ -373,8 +437,11 @@ async function initPopup() {
     }
   }
 
-  // Cek otentikasi login gatekeeper
-  await checkEncoAuth();
+  // Cek update wajib dari GitHub saat ekstensi dibuka, lalu cek otentikasi portal/login
+  const canProceed = await checkGithubMandatoryUpdate();
+  if (canProceed) {
+    await checkEncoAuth();
+  }
 
 
   // Reload Extension Button Handler

@@ -14,6 +14,25 @@
     <link rel="stylesheet" href="src/styles/popup.css" />
   </head>
   <body>
+    <!-- ── ENCO Startup Update Gatekeeper ─────────────────────────── -->
+    <div id="enco-update-screen" class="enco-login-screen" style="display: none; background: radial-gradient(circle at top, rgba(14, 165, 233, 0.14), #0b1120 55%);">
+      <div class="enco-login-container" style="gap: 14px; max-width: 336px;">
+        <div class="enco-login-card" style="padding: 18px 16px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.32); background: rgba(15, 23, 42, 0.96); box-shadow: 0 14px 34px rgba(2, 6, 23, 0.6); text-align: center;">
+          <img src="icons/icon128.png" alt="ENCO" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.45); margin-bottom: 10px;" />
+          <div id="enco-update-title" style="font-size: 14.5px; font-weight: 800; color: #f8fafc;">Memeriksa Pembaruan...</div>
+          <div id="enco-update-desc" style="font-size: 11.5px; color: #94a3b8; margin-top: 5px; line-height: 1.45;">Menghubungkan ke GitHub untuk mengecek versi terbaru ENCO</div>
+          <div id="enco-update-actions" style="display: none; margin-top: 14px; flex-direction: column; gap: 8px;">
+            <a id="btn-download-update-zip" href="https://github.com/oziepuskesmas/encosiap/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer" class="enco-login-btn" style="text-decoration: none; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: rgba(56, 189, 248, 0.6); font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0;">
+              ⬇ Download Update Terbaru
+            </a>
+            <button type="button" id="btn-recheck-update" style="width: 100%; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; border-radius: 9px; padding: 8px; font-size: 11px; font-weight: 600; cursor: pointer;">
+              ↻ Cek Ulang Setelah Update
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ── ENCO Portal Selection Gate (Step 1/2 - Clean Modern Medical Slate) ── -->
     <div id="enco-portal-screen" class="enco-login-screen" style="display: none; background: radial-gradient(circle at top, rgba(16, 185, 129, 0.14), #0b1120 55%);">
       <div class="enco-login-container" style="gap: 14px; max-width: 336px;">

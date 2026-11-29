@@ -36,7 +36,8 @@
       "https://ipwho.is/*",
       "https://api.ipify.org/*",
       "https://api.relayrouter.ai/*",
-      "https://generativelanguage.googleapis.com/*"
+      "https://generativelanguage.googleapis.com/*",
+      "https://raw.githubusercontent.com/*"
    ],
    "icons": {
       "128": "icons/icon128.png",
