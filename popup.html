@@ -68,56 +68,54 @@
 
     <!-- ── ENCO Gatekeeper Login Screen ───────────────────────────── -->
     <div id="enco-login-screen" class="enco-login-screen" style="display: none;">
-      <div class="enco-login-container">
-        
-        <!-- Logo & Branding -->
-        <div class="enco-login-header">
-          <div class="enco-login-avatar-wrap">
-            <img src="icons/icon128.png" alt="ENCO" class="enco-login-avatar" />
-            <span class="enco-login-avatar-ring"></span>
-          </div>
+      <div class="enco-login-container" style="gap: 12px; max-width: 340px;">
 
-          <div class="enco-login-status-badge">
-            <span class="pulse-dot"></span>
-            <span>CONNECTED</span>
-          </div>
-
-          <h1 class="enco-login-title">ENCO</h1>
-          <p class="enco-login-subtitle">Entry CKG &amp; ASIK Otomatis</p>
+        <!-- Top Navigation & Portal Pill -->
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <button type="button" id="btn-back-to-portal" style="display: inline-flex; align-items: center; gap: 4px; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; border-radius: 999px; padding: 5px 10px; font-size: 10.5px; font-weight: 600; cursor: pointer;">
+            ← Portal
+          </button>
+          <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 9px; border-radius: 999px;">
+            <span class="pulse-dot" style="background: #10b981;"></span>
+            Puskesmas Banjaran Kota
+          </span>
         </div>
 
-        <!-- Login Card -->
-        <div class="enco-login-card">
-          <div class="enco-login-card__top">
-            <div class="enco-login-card__icon-wrap">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                <path d="M12 8v4"/>
-                <path d="M12 16h.01"/>
-              </svg>
+        <!-- Compact Horizontal Brand Strip -->
+        <div style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.08)); border: 1px solid rgba(56, 189, 248, 0.25);">
+          <img src="icons/icon128.png" alt="ENCO" style="width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid rgba(56, 189, 248, 0.45); flex-shrink: 0;" />
+          <div style="min-width: 0; flex: 1;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 15px; font-weight: 800; letter-spacing: 0.04em; color: #f8fafc;">ENCO</span>
+              <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35);">ONLINE</span>
             </div>
-            <div class="enco-login-card__heading">
-              <div class="enco-login-card__title">Login Petugas Puskesmas</div>
-              <div class="enco-login-card__sub">Terhubung ke database ckgbankot.web.id</div>
-            </div>
+            <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Entry CKG &amp; ASIK Otomatis</div>
+          </div>
+        </div>
+
+        <!-- Redesigned Login Card -->
+        <div class="enco-login-card" style="padding: 16px 14px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.28); background: rgba(15, 23, 42, 0.92); box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55);">
+          <div style="margin-bottom: 12px;">
+            <div style="font-size: 14px; font-weight: 800; color: #f8fafc;">Masuk Petugas</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Pilih akun pegawai dari ckgbankot.web.id</div>
           </div>
 
           <!-- Alert message box -->
           <div id="enco-login-alert" class="enco-login-alert" style="display: none;"></div>
 
           <!-- Form Pegawai -->
-          <form id="enco-login-form" class="enco-login-form">
+          <form id="enco-login-form" class="enco-login-form" style="gap: 11px;">
             <!-- User Select -->
             <div class="enco-login-field">
-              <label for="enco-login-select-user" class="enco-login-label">
-                Nama Pegawai / Petugas:
+              <label for="enco-login-select-user" class="enco-login-label" style="font-size: 10.5px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
+                Nama Pegawai / Petugas
               </label>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                   <circle cx="12" cy="7" r="4"/>
                 </svg>
-                <select id="enco-login-select-user" class="enco-login-select" required>
+                <select id="enco-login-select-user" class="enco-login-select" style="height: 38px; font-size: 12px; border-radius: 9px;" required>
                   <option value="">-- Memuat Data Pegawai... --</option>
                 </select>
                 <span class="enco-login-select-arrow">▾</span>
@@ -127,17 +125,17 @@
             <!-- Password Field -->
             <div id="enco-login-pass-group" class="enco-login-field">
               <div class="enco-login-label-row">
-                <label for="enco-login-password" class="enco-login-label">
-                  Kata Sandi:
+                <label for="enco-login-password" class="enco-login-label" style="font-size: 10.5px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
+                  Kata Sandi
                 </label>
-                <span id="enco-pass-hint" class="enco-pass-hint">(Wajib jika akun berpassword)</span>
+                <span id="enco-pass-hint" class="enco-pass-hint" style="font-size: 10px;">(Wajib jika berpassword)</span>
               </div>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                   <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                 </svg>
-                <input type="password" id="enco-login-password" class="enco-login-input" placeholder="Masukkan kata sandi database..." />
+                <input type="password" id="enco-login-password" class="enco-login-input" placeholder="Masukkan kata sandi..." style="height: 38px; font-size: 12px; border-radius: 9px;" />
                 <button type="button" id="btn-toggle-login-pass" class="enco-login-eye-btn" title="Tampilkan sandi" aria-label="Lihat kata sandi">
                   <svg id="icon-eye-show" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -152,24 +150,20 @@
             </div>
 
             <!-- Submit Button -->
-            <button type="submit" id="btn-enco-login-submit" class="enco-login-btn">
-              <span>MASUK KE ENCO</span>
+            <button type="submit" id="btn-enco-login-submit" class="enco-login-btn" style="margin-top: 4px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #059669, #0284c7); border-color: rgba(56, 189, 248, 0.5); font-size: 12px; letter-spacing: 0.04em;">
+              <span>Masuk ke ENCO</span>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="5" y1="12" x2="19" y2="12"/>
                 <polyline points="12 5 19 12 12 19"/>
               </svg>
               <span id="enco-login-spinner" style="display: none;">⏳</span>
             </button>
-
-            <button type="button" id="btn-back-to-portal" style="margin-top: 8px; width: 100%; background: transparent; border: 1px solid rgba(148, 163, 184, 0.25); color: #94a3b8; border-radius: 8px; padding: 7px 10px; font-size: 11px; cursor: pointer;">
-              ← Kembali ke Portal
-            </button>
           </form>
-
         </div>
 
         <!-- Footer -->
-        <div class="enco-login-footer">
+        <div class="enco-login-footer" style="display: flex; align-items: center; justify-content: space-between; font-size: 10px; padding: 0 4px;">
+          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: none; font-weight: 700;">Tokozie</a>
           <span class="enco-login-author">Create by: Mochamad Fauzie, S.Gz</span>
         </div>
 
