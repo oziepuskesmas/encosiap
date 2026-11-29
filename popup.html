@@ -94,9 +94,9 @@
         </div>
 
         <!-- Footer -->
-        <div class="enco-login-footer" style="display: flex; align-items: center; justify-content: space-between; font-size: 10px; padding: 0 4px;">
-          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700;">Tokozie</a>
-          <span class="enco-login-author" style="text-transform: none;">Create by: Mochamad Fauzie, S.Gz</span>
+        <div class="enco-login-footer" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; padding: 4px 2px; box-sizing: border-box;">
+          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700; flex-shrink: 0;">Tokozie</a>
+          <span class="enco-login-author" style="text-transform: none; text-align: right;">Create by: Mochamad Fauzie, S.Gz</span>
         </div>
       </div>
     </div>
@@ -136,37 +136,32 @@
 
           <!-- Form Pegawai -->
           <form id="enco-login-form" class="enco-login-form" style="gap: 11px;">
-            <!-- Search + User Select -->
-            <div class="enco-login-field">
-              <label for="enco-login-search-user" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
+            <!-- Unified Searchable Dropdown -->
+            <div class="enco-login-field" style="position: relative;">
+              <label for="enco-login-user-combo" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
                 Nama Pegawai / Petugas
               </label>
-              <div class="enco-login-input-wrap" style="margin-bottom: 6px;">
-                <svg class="enco-login-input-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="11" cy="11" r="8"/>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
-                <input type="text" id="enco-login-search-user" class="enco-login-input" placeholder="Ketik untuk cari nama petugas..." style="height: 34px; font-size: 11.5px; border-radius: 9px;" autocomplete="off" />
-              </div>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                   <circle cx="12" cy="7" r="4"/>
                 </svg>
-                <select id="enco-login-select-user" class="enco-login-select" style="height: 38px; font-size: 12px; border-radius: 9px;" required>
-                  <option value="">-- Memuat Data Pegawai... --</option>
-                </select>
-                <span class="enco-login-select-arrow">▾</span>
+                <input type="text" id="enco-login-user-combo" class="enco-login-input" placeholder="Memuat data pegawai..." style="height: 38px; font-size: 12px; border-radius: 9px; padding-right: 32px;" autocomplete="off" />
+                <button type="button" id="enco-login-combo-toggle" class="enco-login-eye-btn" title="Tampilkan daftar pegawai" aria-label="Tampilkan daftar pegawai" style="font-size: 11px; color: #94a3b8;">
+                  ▾
+                </button>
               </div>
+              <input type="hidden" id="enco-login-select-user" value="" />
+              <div id="enco-login-user-dropdown" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; max-height: 180px; overflow-y: auto; background: #0f172a; border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 10px; box-shadow: 0 12px 28px rgba(2, 6, 23, 0.85); z-index: 50; padding: 4px;"></div>
             </div>
 
-            <!-- Password Field -->
-            <div id="enco-login-pass-group" class="enco-login-field">
+            <!-- Password Field (muncul otomatis hanya jika akun butuh password) -->
+            <div id="enco-login-pass-group" class="enco-login-field" style="display: none;">
               <div class="enco-login-label-row">
                 <label for="enco-login-password" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
                   Kata Sandi
                 </label>
-                <span id="enco-pass-hint" class="enco-pass-hint" style="font-size: 10px;">(Wajib jika berpassword)</span>
+                <span id="enco-pass-hint" class="enco-pass-hint" style="font-size: 10px;">(Wajib sandi)</span>
               </div>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -205,9 +200,9 @@
         </div>
 
         <!-- Footer -->
-        <div class="enco-login-footer" style="display: flex; align-items: center; justify-content: space-between; font-size: 10px; padding: 0 4px;">
-          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700;">Tokozie</a>
-          <span class="enco-login-author" style="text-transform: none;">Create by: Mochamad Fauzie, S.Gz</span>
+        <div class="enco-login-footer" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; padding: 4px 2px; box-sizing: border-box;">
+          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700; flex-shrink: 0;">Tokozie</a>
+          <span class="enco-login-author" style="text-transform: none; text-align: right;">Create by: Mochamad Fauzie, S.Gz</span>
         </div>
 
       </div>

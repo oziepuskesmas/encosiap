@@ -178,7 +178,10 @@ async function initPopup() {
 
   async function initEncoLoginForm() {
     const userSelect = document.getElementById("enco-login-select-user");
-    const userSearch = document.getElementById("enco-login-search-user");
+    const comboInput = document.getElementById("enco-login-user-combo");
+    const comboToggle = document.getElementById("enco-login-combo-toggle");
+    const dropdown = document.getElementById("enco-login-user-dropdown");
+    const passGroup = document.getElementById("enco-login-pass-group");
     const rememberOfficer = document.getElementById("enco-login-remember");
     const passHint = document.getElementById("enco-pass-hint");
     const passInput = document.getElementById("enco-login-password");
@@ -187,35 +190,67 @@ async function initPopup() {
     const submitBtn = document.getElementById("btn-enco-login-submit");
     const spinner = document.getElementById("enco-login-spinner");
 
-    if (!userSelect || !loginForm) return;
+    if (!userSelect || !comboInput || !dropdown || !loginForm) return;
 
     let allUsers = [];
-    function renderUserOptions(filterText = "", preferName = "") {
+
+    function applyOfficerSelection(userObj, focusPass = false) {
+      if (!userObj) {
+        userSelect.value = "";
+        if (passGroup) passGroup.style.display = "none";
+        if (passInput) {
+          passInput.required = false;
+          passInput.value = "";
+        }
+        return;
+      }
+      userSelect.value = userObj.nama_user;
+      comboInput.value = `${userObj.nama_user}${userObj.role && userObj.role !== "Petugas" ? " (" + userObj.role + ")" : ""}`;
+      const needPass = !!userObj.need_password;
+      if (passGroup) passGroup.style.display = needPass ? "flex" : "none";
+      if (passHint) {
+        passHint.textContent = "(Wajib sandi database)";
+        passHint.style.color = "#f59e0b";
+      }
+      if (passInput) {
+        passInput.required = needPass;
+        if (!needPass) passInput.value = "";
+        else if (focusPass) setTimeout(() => passInput.focus(), 40);
+      }
+    }
+
+    function renderDropdown(filterText = "") {
       const q = String(filterText || "").trim().toLowerCase();
-      const prevVal = preferName || userSelect.value;
       const filtered = q
         ? allUsers.filter(u => String(u.nama_user || "").toLowerCase().includes(q) || String(u.role || "").toLowerCase().includes(q))
         : allUsers;
 
-      userSelect.innerHTML = filtered.length
-        ? `<option value="">-- Pilih Pegawai (${filtered.length}) --</option>`
-        : `<option value="">-- Tidak ada nama cocok --</option>`;
+      dropdown.innerHTML = "";
+      if (!filtered.length) {
+        const empty = document.createElement("div");
+        empty.textContent = "Tidak ada nama petugas cocok";
+        empty.style.cssText = "padding: 8px 10px; font-size: 11px; color: #94a3b8; text-align: center;";
+        dropdown.appendChild(empty);
+        return;
+      }
 
       filtered.forEach(u => {
-        const opt = document.createElement("option");
-        opt.value = u.nama_user;
-        opt.dataset.needPass = u.need_password ? "true" : "false";
-        opt.textContent = `${u.nama_user}${u.role && u.role !== "Petugas" ? " (" + u.role + ")" : ""}`;
-        userSelect.appendChild(opt);
+        const item = document.createElement("button");
+        item.type = "button";
+        const isSelected = userSelect.value === u.nama_user;
+        item.style.cssText = `width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border: none; border-radius: 7px; background: ${isSelected ? "rgba(16, 185, 129, 0.2)" : "transparent"}; color: #f8fafc; font-size: 11.5px; text-align: left; cursor: pointer;`;
+        item.innerHTML = `
+          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${u.nama_user}${u.role && u.role !== "Petugas" ? ` <span style="color:#94a3b8;">(${u.role})</span>` : ""}</span>
+          ${u.need_password ? '<span style="font-size:9.5px; color:#fbbf24; flex-shrink:0;">🔒</span>' : ""}
+        `;
+        item.addEventListener("mouseenter", () => { item.style.background = "rgba(16, 185, 129, 0.16)"; });
+        item.addEventListener("mouseleave", () => { item.style.background = isSelected ? "rgba(16, 185, 129, 0.2)" : "transparent"; });
+        item.addEventListener("click", () => {
+          applyOfficerSelection(u, true);
+          dropdown.style.display = "none";
+        });
+        dropdown.appendChild(item);
       });
-
-      if (q && filtered.length === 1) {
-        userSelect.value = filtered[0].nama_user;
-        userSelect.dispatchEvent(new Event("change"));
-      } else if (prevVal && filtered.some(u => u.nama_user === prevVal)) {
-        userSelect.value = prevVal;
-        userSelect.dispatchEvent(new Event("change"));
-      }
     }
 
     try {
@@ -225,32 +260,49 @@ async function initPopup() {
       ]);
       if (users && users.length > 0) {
         allUsers = users;
+        comboInput.placeholder = `Cari atau pilih pegawai (${users.length})...`;
         const savedName = savedObj?.enco_saved_officer || "";
-        if (rememberOfficer && savedName) rememberOfficer.checked = true;
-        renderUserOptions(userSearch?.value || "", savedName);
+        const savedUser = savedName ? users.find(u => u.nama_user === savedName) : null;
+        if (rememberOfficer && savedUser) rememberOfficer.checked = true;
+        applyOfficerSelection(savedUser, false);
+        renderDropdown("");
       } else {
-        userSelect.innerHTML = '<option value="">Gagal memuat pegawai (periksa koneksi)</option>';
+        comboInput.placeholder = "Gagal memuat pegawai (periksa koneksi)";
       }
     } catch (e) {
-      userSelect.innerHTML = `<option value="">Error: ${e.message}</option>`;
+      comboInput.placeholder = `Error: ${e.message}`;
     }
 
     if (loginForm.dataset.bound === "1") return;
     loginForm.dataset.bound = "1";
 
-    userSearch?.addEventListener("input", () => {
-      renderUserOptions(userSearch.value);
+    comboInput.addEventListener("focus", () => {
+      renderDropdown(userSelect.value ? "" : comboInput.value);
+      dropdown.style.display = "block";
     });
 
-    userSelect.addEventListener("change", () => {
-      const selected = userSelect.options[userSelect.selectedIndex];
-      const needPass = selected?.dataset?.needPass === "true";
-      if (passHint) {
-        passHint.textContent = needPass ? "(Wajib sandi database)" : "(Tanpa sandi)";
-        passHint.style.color = needPass ? "#f59e0b" : "#10b981";
+    comboInput.addEventListener("input", () => {
+      if (userSelect.value) {
+        applyOfficerSelection(null);
       }
-      if (passInput) {
-        passInput.required = needPass;
+      renderDropdown(comboInput.value);
+      dropdown.style.display = "block";
+    });
+
+    comboToggle?.addEventListener("click", () => {
+      const willOpen = dropdown.style.display === "none";
+      if (willOpen) {
+        renderDropdown(userSelect.value ? "" : comboInput.value);
+        dropdown.style.display = "block";
+        comboInput.focus();
+      } else {
+        dropdown.style.display = "none";
+      }
+    });
+
+    document.addEventListener("click", (ev) => {
+      if (!dropdown.contains(ev.target) && ev.target !== comboInput && ev.target !== comboToggle) {
+        dropdown.style.display = "none";
       }
     });
 
