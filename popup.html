@@ -14,53 +14,75 @@
     <link rel="stylesheet" href="src/styles/popup.css" />
   </head>
   <body>
-    <!-- ── ENCO Portal Selection Gate (Simpel + Password Gerbang) ──── -->
+    <!-- ── ENCO Portal Selection Gate ──────────────────────────────── -->
     <div id="enco-portal-screen" class="enco-login-screen" style="display: none;">
-      <div class="enco-login-container" style="gap: 12px;">
-        <div style="text-align: center; margin-bottom: 4px;">
-          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #34d399; text-transform: uppercase; margin-bottom: 4px;">
-            Portal CKG • ckgbankot.web.id
+      <div class="enco-login-container" style="gap: 12px; max-width: 336px;">
+
+        <!-- Compact Brand Strip -->
+        <div style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.08)); border: 1px solid rgba(16, 185, 129, 0.3);">
+          <img src="icons/icon128.png" alt="ENCO" style="width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid rgba(52, 211, 153, 0.5); flex-shrink: 0;" />
+          <div style="min-width: 0; flex: 1;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 15px; font-weight: 800; letter-spacing: 0.04em; color: #f8fafc;">ENCO</span>
+              <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35);">
+                <span class="pulse-dot" style="background: #10b981;"></span>
+                PORTAL
+              </span>
+            </div>
+            <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Entry CKG &amp; ASIK Otomatis</div>
           </div>
-          <div style="font-size: 16px; font-weight: 800; color: #f8fafc;">Pilih Portal Akses</div>
         </div>
 
-        <!-- Portal 1: Puskesmas Banjaran Kota (Simpel) -->
-        <div class="enco-login-card" style="padding: 14px; border: 1.5px solid rgba(16, 185, 129, 0.45); background: rgba(15, 23, 42, 0.92);">
-          <button type="button" id="btn-portal-puskesmas" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left;">
+        <!-- Portal Card -->
+        <div class="enco-login-card" style="padding: 15px 14px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.35); background: rgba(15, 23, 42, 0.94); box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55);">
+          <div style="margin-bottom: 11px;">
+            <div style="font-size: 14px; font-weight: 800; color: #f8fafc;">Pilih Portal Akses</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Klik portal di bawah untuk verifikasi akses</div>
+          </div>
+
+          <button type="button" id="btn-portal-puskesmas" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(5, 150, 105, 0.08)); border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 11px; padding: 11px 12px; cursor: pointer; text-align: left;">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #059669, #10b981); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <div style="width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(135deg, #059669, #10b981); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 21h18"/>
                   <path d="M5 21V7l8-4v18"/>
                   <path d="M19 21V11l-6-4"/>
                 </svg>
               </div>
               <div>
-                <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">Puskesmas Banjaran Kota</div>
-                <div style="font-size: 10.5px; color: #94a3b8;">Portal Staf &amp; Tenaga Kesehatan</div>
+                <div style="font-size: 13px; font-weight: 800; color: #f8fafc;">Puskesmas Banjaran Kota</div>
+                <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Staf &amp; Tenaga Kesehatan</div>
               </div>
             </div>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
           </button>
 
           <!-- Form Password Gerbang (muncul saat portal diklik) -->
-          <form id="enco-gate-form" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(148, 163, 184, 0.25);">
-            <div id="enco-gate-alert" style="display: none; font-size: 11px; padding: 7px 9px; border-radius: 6px; margin-bottom: 8px;"></div>
-            <label for="enco-gate-password" style="display: block; font-size: 11px; color: #cbd5e1; font-weight: 600; margin-bottom: 6px;">
-              Kata Sandi Gerbang Puskesmas:
+          <form id="enco-gate-form" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(148, 163, 184, 0.22);">
+            <div id="enco-gate-alert" style="display: none; font-size: 11px; padding: 7px 9px; border-radius: 7px; margin-bottom: 8px;"></div>
+            <label for="enco-gate-password" style="display: block; font-size: 10.5px; color: #cbd5e1; font-weight: 600; margin-bottom: 6px;">
+              Kata Sandi Gerbang
             </label>
             <div style="display: flex; gap: 6px;">
-              <input type="password" id="enco-gate-password" class="enco-login-input" placeholder="Masukkan sandi gerbang..." style="padding-left: 10px; height: 34px; font-size: 12px;" required />
-              <button type="submit" id="btn-enco-gate-submit" class="enco-login-btn" style="width: auto; padding: 0 14px; height: 34px; font-size: 11.5px; background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; white-space: nowrap;">
+              <div class="enco-login-input-wrap" style="flex: 1;">
+                <svg class="enco-login-input-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <input type="password" id="enco-gate-password" class="enco-login-input" placeholder="Masukkan sandi..." style="height: 36px; font-size: 12px; border-radius: 9px;" required />
+              </div>
+              <button type="submit" id="btn-enco-gate-submit" class="enco-login-btn" style="width: auto; padding: 0 14px; height: 36px; font-size: 11.5px; border-radius: 9px; background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; white-space: nowrap;">
                 Masuk
               </button>
             </div>
           </form>
         </div>
 
-        <div class="enco-login-footer">
+        <!-- Footer -->
+        <div class="enco-login-footer" style="display: flex; align-items: center; justify-content: space-between; font-size: 10px; padding: 0 4px;">
+          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700;">Tokozie</a>
           <span class="enco-login-author">Create by: Mochamad Fauzie, S.Gz</span>
         </div>
       </div>
@@ -68,11 +90,11 @@
 
     <!-- ── ENCO Gatekeeper Login Screen ───────────────────────────── -->
     <div id="enco-login-screen" class="enco-login-screen" style="display: none;">
-      <div class="enco-login-container" style="gap: 12px; max-width: 340px;">
+      <div class="enco-login-container" style="gap: 12px; max-width: 336px;">
 
         <!-- Top Navigation & Portal Pill -->
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-          <button type="button" id="btn-back-to-portal" style="display: inline-flex; align-items: center; gap: 4px; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; border-radius: 999px; padding: 5px 10px; font-size: 10.5px; font-weight: 600; cursor: pointer;">
+          <button type="button" id="btn-back-to-portal" style="display: inline-flex; align-items: center; gap: 4px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; border-radius: 999px; padding: 5px 10px; font-size: 10.5px; font-weight: 600; cursor: pointer;">
             ← Portal
           </button>
           <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 9px; border-radius: 999px;">
@@ -87,17 +109,17 @@
           <div style="min-width: 0; flex: 1;">
             <div style="display: flex; align-items: center; gap: 6px;">
               <span style="font-size: 15px; font-weight: 800; letter-spacing: 0.04em; color: #f8fafc;">ENCO</span>
-              <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35);">ONLINE</span>
+              <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35);">AKTIF</span>
             </div>
             <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Entry CKG &amp; ASIK Otomatis</div>
           </div>
         </div>
 
         <!-- Redesigned Login Card -->
-        <div class="enco-login-card" style="padding: 16px 14px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.28); background: rgba(15, 23, 42, 0.92); box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55);">
-          <div style="margin-bottom: 12px;">
+        <div class="enco-login-card" style="padding: 15px 14px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.28); background: rgba(15, 23, 42, 0.94); box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55);">
+          <div style="margin-bottom: 11px;">
             <div style="font-size: 14px; font-weight: 800; color: #f8fafc;">Masuk Petugas</div>
-            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Pilih akun pegawai dari ckgbankot.web.id</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Pilih nama petugas dan masukkan kata sandi</div>
           </div>
 
           <!-- Alert message box -->
