@@ -776,11 +776,16 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
     includeSedang = true,
     screeningStartDate = null,
     screeningEndDate = null,
+    schoolCode = "",
+    classCode = "",
     maxPagesPerTab = 100
   } = options;
 
   const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
-  const userId = ckgUser?.user?.id || ckgUser?.userId || "";
+  const userId = ckgUser?.user?.user_id || ckgUser?.user?.id || ckgUser?.userId || "";
+  if (isSchool && !String(schoolCode || "").trim()) {
+    throw new Error("Sekolah wajib dipilih untuk scan CKG Sekolah.");
+  }
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
@@ -807,8 +812,8 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
             faskes_code: faskesCode,
             page,
             limit: 100,
-            school_code: "",
-            class_code: "",
+            school_code: String(schoolCode || "").trim(),
+            class_code: String(classCode || "").trim(),
             status: st.code,
             ticket_number: "",
             patient_name: "",
@@ -882,4 +887,52 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
   }
 
   return patients;
+}
+
+export async function fetchAsikSchoolsApi(tabId, ckgUser) {
+  const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
+  const list = [];
+  for (let page = 1; page <= 20; page++) {
+    const res = await postSsiWithRetry(tabId, "/api/pkg/ssi/list-sekolah", {
+      search: "",
+      faskes_code: faskesCode,
+      page,
+      limit: 100
+    });
+    if (!res.ok) {
+      throw new Error(res.body?.message || res.error || `Gagal mengambil daftar sekolah (${res.status})`);
+    }
+    const items = res.body?.data?.list || [];
+    for (const s of items) {
+      if (s?.school_code) {
+        list.push({
+          school_code: String(s.school_code),
+          school_name: String(s.school_name || "").trim(),
+          jenjang_code: String(s.subjenis_01 || "").trim()
+        });
+      }
+    }
+    const totalPage = Number(res.body?.data?.meta?.total_page ?? 0);
+    if (!items.length || (totalPage > 0 ? page >= totalPage : items.length < 100)) break;
+  }
+  return list;
+}
+
+export async function fetchAsikClassesApi(tabId, jenjangCode) {
+  if (!jenjangCode) return [];
+  const res = await postSsiWithRetry(tabId, "/api/pkg/ssi/list-kelas", {
+    search: "",
+    jenjang_code: String(jenjangCode).trim(),
+    page: 1,
+    limit: 100
+  });
+  if (!res.ok) {
+    throw new Error(res.body?.message || res.error || `Gagal mengambil daftar kelas (${res.status})`);
+  }
+  return (res.body?.data?.list || [])
+    .filter(c => c?.kelas_code)
+    .map(c => ({
+      kelas_code: String(c.kelas_code),
+      kelas_name: String(c.kelas_name || "").trim()
+    }));
 }

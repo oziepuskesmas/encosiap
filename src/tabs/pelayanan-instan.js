@@ -821,6 +821,21 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             </div>
           </div>
 
+          <div id="asik-school-filter-wrap" style="display: ${detectedSchool ? "flex" : "none"}; flex-direction: column; gap: 6px;">
+            <div>
+              <label style="display: block; font-size: 10px; color: #94a3b8; margin-bottom: 3px;">Sekolah (Wajib untuk CKG Sekolah)</label>
+              <select id="asik-scan-school" class="field__input" style="width: 100%; height: 30px; font-size: 11px;">
+                <option value="">Memuat daftar sekolah...</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-size: 10px; color: #94a3b8; margin-bottom: 3px;">Kelas</label>
+              <select id="asik-scan-class" class="field__input" style="width: 100%; height: 30px; font-size: 11px;">
+                <option value="">Semua Kelas</option>
+              </select>
+            </div>
+          </div>
+
           <div style="display: flex; flex-direction: column; gap: 6px;">
             <span style="font-size: 10.5px; color: #94a3b8;">Bagian yang akan di-scan:</span>
             <label style="display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #f8fafc; cursor: pointer;">
@@ -848,9 +863,96 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
         </div>
       `;
 
+      let cachedSchools = null;
+      let detectedTabTexts = [];
+      async function getTabFilterTexts() {
+        if (detectedTabTexts.length) return detectedTabTexts;
+        try {
+          const res = await chrome.scripting.executeScript({
+            target: { tabId: asikTab.id },
+            func: () => Array.from(document.querySelectorAll("button, [role='combobox'], [aria-haspopup='listbox'], input[readonly]"))
+              .map(el => (el.innerText || el.value || "").trim().toUpperCase())
+              .filter(Boolean)
+          });
+          detectedTabTexts = res?.[0]?.result || [];
+        } catch (_) {}
+        return detectedTabTexts;
+      }
+
+      async function loadClassesForSchool(jenjangCode, tabTexts = []) {
+        const clsEl = document.getElementById("asik-scan-class");
+        if (!clsEl) return;
+        clsEl.innerHTML = `<option value="">Semua Kelas</option>`;
+        if (!jenjangCode) return;
+        try {
+          const res = await chrome.runtime.sendMessage({ type: "FETCH_ASIK_CLASSES_API", jenjangCode });
+          const classes = res?.ok ? (res.classes || []) : [];
+          let matchedCode = "";
+          for (const c of classes) {
+            const opt = document.createElement("option");
+            opt.value = c.kelas_code;
+            opt.textContent = c.kelas_name;
+            clsEl.appendChild(opt);
+            if (!matchedCode && tabTexts.some(t => t === c.kelas_name.toUpperCase())) {
+              matchedCode = c.kelas_code;
+            }
+          }
+          if (matchedCode) clsEl.value = matchedCode;
+        } catch (_) {}
+      }
+
+      async function ensureSchoolsLoaded() {
+        const schEl = document.getElementById("asik-scan-school");
+        if (!schEl || cachedSchools) return;
+        schEl.innerHTML = `<option value="">Memuat daftar sekolah...</option>`;
+        try {
+          const [res, tabTexts] = await Promise.all([
+            chrome.runtime.sendMessage({ type: "FETCH_ASIK_SCHOOLS_API" }),
+            getTabFilterTexts()
+          ]);
+          cachedSchools = res?.ok ? (res.schools || []) : [];
+          if (!cachedSchools.length) {
+            schEl.innerHTML = `<option value="">${res?.error || "Daftar sekolah kosong"}</option>`;
+            return;
+          }
+          schEl.innerHTML = `<option value="">-- Pilih Sekolah --</option>`;
+          let matchedSchool = null;
+          for (const s of cachedSchools) {
+            const opt = document.createElement("option");
+            opt.value = s.school_code;
+            opt.dataset.jenjang = s.jenjang_code || "";
+            opt.textContent = s.school_name;
+            schEl.appendChild(opt);
+            if (!matchedSchool && tabTexts.some(t => t === s.school_name.toUpperCase())) {
+              matchedSchool = s;
+            }
+          }
+          if (matchedSchool) {
+            schEl.value = matchedSchool.school_code;
+            await loadClassesForSchool(matchedSchool.jenjang_code, tabTexts);
+          }
+        } catch (err) {
+          schEl.innerHTML = `<option value="">Gagal memuat sekolah</option>`;
+        }
+      }
+
+      document.getElementById("asik-scan-school")?.addEventListener("change", async (e) => {
+        const opt = e.target.selectedOptions?.[0];
+        const jenjang = opt?.dataset?.jenjang || "";
+        await loadClassesForSchool(jenjang, await getTabFilterTexts());
+      });
+
+      if (detectedSchool) {
+        ensureSchoolsLoaded();
+      }
+
       document.getElementById("asik-live-category")?.addEventListener("change", (e) => {
+        const isSec = e.target.value === "SEKOLAH";
         const wrap = document.getElementById("asik-date-range-wrap");
-        if (wrap) wrap.style.display = e.target.value === "SEKOLAH" ? "none" : "flex";
+        const schWrap = document.getElementById("asik-school-filter-wrap");
+        if (wrap) wrap.style.display = isSec ? "none" : "flex";
+        if (schWrap) schWrap.style.display = isSec ? "flex" : "none";
+        if (isSec) ensureSchoolsLoaded();
       });
 
       ["asik-scan-start", "asik-scan-end"].forEach(id => {
@@ -868,6 +970,12 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
         const useBackdate = !!document.getElementById("asik-chk-backdate")?.checked;
         const screeningStartDate = document.getElementById("asik-scan-start")?.value || null;
         const screeningEndDate = document.getElementById("asik-scan-end")?.value || null;
+        const schoolCode = isSchoolTab ? (document.getElementById("asik-scan-school")?.value || "") : "";
+        const classCode = isSchoolTab ? (document.getElementById("asik-scan-class")?.value || "") : "";
+        if (isSchoolTab && !schoolCode) {
+          alert("Pilih Sekolah terlebih dahulu untuk scan CKG Sekolah.");
+          return;
+        }
         if (!includeBelum && !includeSedang) {
           alert("Pilih minimal 1 bagian (Belum Pemeriksaan atau Sedang Pemeriksaan).");
           return;
@@ -878,7 +986,9 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           includeSedang,
           useBackdate,
           screeningStartDate,
-          screeningEndDate
+          screeningEndDate,
+          schoolCode,
+          classCode
         });
       });
     } catch (err) {
@@ -888,7 +998,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     }
   }
 
-  async function executeAsikLiveScan(asikTab, { isSchoolTab, includeBelum, includeSedang, useBackdate = true, screeningStartDate = null, screeningEndDate = null }) {
+  async function executeAsikLiveScan(asikTab, { isSchoolTab, includeBelum, includeSedang, useBackdate = true, screeningStartDate = null, screeningEndDate = null, schoolCode = "", classCode = "" }) {
     try {
       const scanParts = [
         includeBelum ? "Belum Pemeriksaan" : null,
@@ -920,7 +1030,9 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             includeBelum,
             includeSedang,
             screeningStartDate,
-            screeningEndDate
+            screeningEndDate,
+            schoolCode,
+            classCode
           });
           if (apiScan?.ok && Array.isArray(apiScan.patients)) {
             scanned = apiScan.patients;

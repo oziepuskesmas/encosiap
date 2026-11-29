@@ -25,7 +25,7 @@ try {
 import { Automation as e } from "./automation.js";
 import { PendaftaranAutomation as t } from "./pendaftaranAutomation.js";
 import { getCkgUser, runPendaftaranApi } from "./pendaftaranApi.js";
-import { runPelayananApi, fetchPendingPatientsApi } from "./pelayananApi.js";
+import { runPelayananApi, fetchPendingPatientsApi, fetchAsikSchoolsApi, fetchAsikClassesApi } from "./pelayananApi.js";
 import { runFlow as a } from "./pelayananInstanAutomation.js";
 import { runUncheckAll as n } from "./uncheckUtils.js";
 import { setChromeProxy } from "./tabs/vpnProxy.js";
@@ -2167,6 +2167,31 @@ async function D(s) {
       return { ok: true };
     }
 
+    case "FETCH_ASIK_SCHOOLS_API": {
+      try {
+        const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
+        const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
+        if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
+        const ckgUser = await getCkgUser(asikTab.id);
+        const schools = await fetchAsikSchoolsApi(asikTab.id, ckgUser);
+        return { ok: true, schools };
+      } catch (err) {
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+
+    case "FETCH_ASIK_CLASSES_API": {
+      try {
+        const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
+        const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
+        if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
+        const classes = await fetchAsikClassesApi(asikTab.id, s.jenjangCode || "");
+        return { ok: true, classes };
+      } catch (err) {
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+
     case "SCAN_ASIK_LIVE_API": {
       try {
         const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
@@ -2182,7 +2207,9 @@ async function D(s) {
           includeBelum: s.includeBelum !== false,
           includeSedang: s.includeSedang !== false,
           screeningStartDate: s.screeningStartDate || null,
-          screeningEndDate: s.screeningEndDate || null
+          screeningEndDate: s.screeningEndDate || null,
+          schoolCode: s.schoolCode || "",
+          classCode: s.classCode || ""
         });
         return { ok: true, patients, isSchool };
       } catch (err) {
