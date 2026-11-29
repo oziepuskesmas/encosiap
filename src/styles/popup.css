@@ -25,20 +25,20 @@
   --gray-800: #e2e8f0;
   --gray-900: #f8fafc;
 
-  /* Semantic Theme (Sapphire Void & Electric Blue) */
-  --color-bg: #070c18;
-  --color-surface: #0d1527;
-  --color-surface-hover: #16223d;
-  --color-surface-card: rgba(15, 24, 45, 0.78);
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-hover: rgba(96, 165, 250, 0.3);
-  --color-border-focus: #3b82f6;
+  /* Semantic Theme (Midnight Slate & Sky Blue) */
+  --color-bg: #090d16;
+  --color-surface: #0f172a;
+  --color-surface-hover: #1e293b;
+  --color-surface-card: rgba(15, 23, 42, 0.85);
+  --color-border: rgba(56, 189, 248, 0.16);
+  --color-border-hover: rgba(56, 189, 248, 0.45);
+  --color-border-focus: #38bdf8;
   --color-text: #f8fafc;
   --color-text-muted: #94a3b8;
   --color-text-subtle: #64748b;
-  --color-primary: #2563eb;
-  --color-primary-hover: #3b82f6;
-  --color-primary-light: rgba(37, 99, 235, 0.16);
+  --color-primary: #0ea5e9;
+  --color-primary-hover: #38bdf8;
+  --color-primary-light: rgba(14, 165, 233, 0.16);
   --color-danger: #ef4444;
   --color-danger-hover: #dc2626;
   --color-danger-light: rgba(239, 68, 68, 0.18);
@@ -386,9 +386,9 @@ body.has-history-sidebar .popup {
 /* ── Header ── */
 .popup__header {
   padding: 8px 14px 6px;
-  background: rgba(12, 19, 36, 0.9);
+  background: rgba(11, 17, 32, 0.92);
   backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16);
   flex-shrink: 0;
   position: relative;
   z-index: 10;
@@ -1416,10 +1416,10 @@ body.has-history-sidebar .popup {
   align-items: flex-start;
   padding: 12px 14px;
   border-radius: 12px;
-  background: rgba(13, 21, 41, 0.85);
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.92) 100%);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  box-shadow: 0 4px 16px rgba(2, 6, 23, 0.4);
   cursor: pointer;
   outline: none;
   transition: all 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1440,19 +1440,19 @@ body.has-history-sidebar .popup {
 
 /* Card 1: Sistem */
 .pelayanan-mode-card--system {
-  background: linear-gradient(145deg, rgba(6, 182, 212, 0.16) 0%, rgba(10, 16, 32, 0.95) 100%);
-  border-color: rgba(0, 240, 255, 0.4);
+  background: linear-gradient(145deg, rgba(14, 165, 233, 0.16) 0%, rgba(15, 23, 42, 0.95) 100%);
+  border-color: rgba(56, 189, 248, 0.35);
 }
 
 .pelayanan-mode-card--system:hover {
-  border-color: #00f0ff;
-  box-shadow: 0 8px 24px rgba(0, 240, 255, 0.25);
+  border-color: #38bdf8;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.22);
 }
 
 .pelayanan-mode-card--system .pelayanan-mode-card__icon-wrap {
-  background: rgba(0, 240, 255, 0.12);
-  color: #00f0ff;
-  border: 1px solid rgba(0, 240, 255, 0.3);
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.32);
 }
 
 /* Card 2: File Excel */
@@ -2376,38 +2376,32 @@ body.has-history-sidebar .popup {
 
 /* ── Primary: Cyberpunk Electric Cyan & Neon Cobalt ── */
 .btn--primary {
-  background: linear-gradient(135deg, #00f0ff 0%, #0066ff 100%);
-  color: #040814;
-  font-weight: 900;
-  border: 1px solid #67e8f9;
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.4);
+  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+  color: #ffffff;
+  font-weight: 800;
+  border: 1px solid rgba(56, 189, 248, 0.65);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-    0 0 14px rgba(0, 240, 255, 0.45);
-  filter: drop-shadow(0 2px 8px rgba(0, 240, 255, 0.35));
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px rgba(14, 165, 233, 0.32);
 }
 
 .btn--primary:hover {
-  background: linear-gradient(135deg, #38f8ff 0%, #1a75ff 100%);
-  border-color: #a5f3fc;
-  color: #020617;
+  background: linear-gradient(135deg, #38bdf8 0%, #3b82f6 100%);
+  border-color: #7dd3fc;
+  color: #ffffff;
   box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 0 16px rgba(0, 240, 255, 0.6),
-    0 0 24px rgba(0, 240, 255, 0.7);
-  filter: drop-shadow(0 0 14px rgba(0, 240, 255, 0.65));
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 6px 20px rgba(56, 189, 248, 0.42);
   transform: translateY(-1px);
 }
 
-/* ── Secondary: Cyberpunk Obsidian HUD & Neon Cyan Accent ── */
+/* ── Secondary: Midnight Slate & Sky Blue Accent ── */
 .btn--secondary {
-  background: linear-gradient(135deg, rgba(13, 22, 42, 0.95) 0%, rgba(6, 11, 23, 0.98) 100%);
-  color: #00f0ff;
-  border: 1px solid rgba(0, 240, 255, 0.45);
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.55);
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.88) 0%, rgba(15, 23, 42, 0.95) 100%);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.3);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
     inset 0 0 14px rgba(0, 240, 255, 0.1),
     0 0 12px rgba(0, 240, 255, 0.15);
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
