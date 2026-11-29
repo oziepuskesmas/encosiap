@@ -37,68 +37,59 @@ export function initDaftarLayani() {
         </button>
       </div>
 
-      <div id="dl-setup-section" style="display: flex; flex-direction: column; gap: 10px;">
-        <!-- Clinical Operational Header -->
-        <div class="dl-hero-card">
-          <div class="dl-hero-top">
-            <h3 class="dl-hero-title">Daftar &amp; Layani Pasien</h3>
-            <span class="dl-hero-badge">One-Stop CKG</span>
-          </div>
-          <p class="dl-hero-desc">Registrasi pasien ke API Kemkes &amp; selesaikan skrining otomatis tanpa klik DOM.</p>
-        </div>
-
+      <div id="dl-setup-section" style="display: flex; flex-direction: column; gap: 8px;">
         <!-- Config Card -->
-        <div class="dl-config-card">
+        <div class="dl-config-card" style="gap: 8px; padding: 10px;">
           <div>
-            <label class="field__label" for="dl-category" style="font-size: 10.5px; margin-bottom: 3px; display: block;">Kategori Sasaran</label>
-            <select id="dl-category" class="field__input" style="font-size: 11px; height: 32px; width: 100%;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+              <label class="field__label" for="dl-category" style="font-size: 10.5px; text-transform: none; letter-spacing: 0;">Kategori Sasaran</label>
+              <button id="dl-btn-download-template" type="button" style="background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); color: #7dd3fc; border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                ⬇ Template
+              </button>
+            </div>
+            <select id="dl-category" class="field__input" style="font-size: 11.5px; height: 32px; width: 100%;">
               <option value="UMUM" selected>CKG Umum (Dewasa &amp; Lansia)</option>
               <option value="SEKOLAH">CKG Sekolah (Peserta Didik)</option>
             </select>
           </div>
 
-          <div class="dl-config-row">
-            <div class="dl-config-col" style="flex: 1.2;">
-              <label class="field__label" for="dl-screening-date" style="font-size: 10.5px; margin-bottom: 3px; display: block;">Tanggal</label>
-              <input type="date" id="dl-screening-date" class="field__input" style="font-size: 11px; height: 32px; width: 100%;">
+          <div class="dl-config-row" style="gap: 6px;">
+            <div class="dl-config-col" style="flex: 1.45; min-width: 0;">
+              <label class="field__label" for="dl-screening-date" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Tanggal</label>
+              <input type="date" id="dl-screening-date" class="field__input" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
             </div>
-            <div class="dl-config-col" style="flex: 0.65;">
-              <label class="field__label" for="dl-delay" style="font-size: 10.5px; margin-bottom: 3px; display: block;">Jeda (dtk)</label>
-              <input type="number" id="dl-delay" class="field__input" min="0.5" max="10" step="0.5" value="1.5" style="font-size: 11px; height: 32px; width: 100%;">
+            <div class="dl-config-col" style="flex: 0.75; min-width: 0;">
+              <label class="field__label" for="dl-delay" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Jeda (dtk)</label>
+              <input type="number" id="dl-delay" class="field__input" min="0.5" max="10" step="0.5" value="1.5" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
             </div>
-            <div class="dl-config-col" style="flex: 0.65;">
-              <label class="field__label" for="dl-concurrent" style="font-size: 10.5px; margin-bottom: 3px; display: block;">Paralel</label>
-              <input type="number" id="dl-concurrent" class="field__input" min="1" max="5" step="1" value="1" title="Jumlah pasien diproses bersamaan via API (1-5, tanpa DOM)" style="font-size: 11px; height: 32px; width: 100%;">
+            <div class="dl-config-col" style="flex: 0.7; min-width: 0;">
+              <label class="field__label" for="dl-concurrent" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Paralel</label>
+              <input type="number" id="dl-concurrent" class="field__input" min="1" max="5" step="1" value="1" title="Jumlah pasien diproses bersamaan via API (1-5, tanpa DOM)" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
             </div>
           </div>
 
-          <label class="field__toggle-label" style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 6px; color: #cbd5e1;">
-            <input type="checkbox" id="dl-dry-run" style="cursor: pointer;">
-            <span>Simulasi (Dry Run) — validasi NIK tanpa mendaftar</span>
-          </label>
-        </div>
-
-        <!-- Source & Utility Buttons -->
-        <div style="display: flex; flex-direction: column; gap: 6px;">
-          <div style="display: flex; gap: 4px; align-items: center;">
-            <button id="dl-btn-pick-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.05; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
-              📁 Pilih Excel
-            </button>
-            <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle" type="button" style="flex: 1.15; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
-              ☁ CKG Bankot
-            </button>
-            <button id="dl-btn-history" class="btn dl-btn-subtle" type="button" style="flex: 0.65; min-width: 0; font-size: 9.5px; padding: 6px 4px; white-space: nowrap;">
-              🕒 Log
-            </button>
-          </div>
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <button id="dl-btn-download-template" class="btn dl-btn-subtle" type="button" style="flex: 1; font-size: 10.5px; padding: 6px 8px; white-space: nowrap;">
-              ⬇ Template Excel
-            </button>
-            <button id="dl-btn-clear" class="btn dl-btn-danger-subtle" type="button" hidden style="font-size: 10.5px; padding: 6px 12px; white-space: nowrap;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <label class="field__toggle-label" style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 6px; color: #cbd5e1; min-width: 0;">
+              <input type="checkbox" id="dl-dry-run" style="cursor: pointer;">
+              <span>Simulasi (Dry Run)</span>
+            </label>
+            <button id="dl-btn-clear" class="btn dl-btn-danger-subtle" type="button" hidden style="font-size: 10px; padding: 3px 8px; white-space: nowrap; text-transform: none;">
               Hapus Antrian
             </button>
           </div>
+        </div>
+
+        <!-- Source Buttons -->
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <button id="dl-btn-pick-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.05; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+            📁 Pilih Excel
+          </button>
+          <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle" type="button" style="flex: 1.15; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+            ☁ CKG Bankot
+          </button>
+          <button id="dl-btn-history" class="btn dl-btn-subtle" type="button" style="flex: 0.7; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0;">
+            🕒 Log
+          </button>
         </div>
       </div>
 
