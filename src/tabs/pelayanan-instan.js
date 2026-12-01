@@ -2,6 +2,7 @@ import { getPendaftaranRecords, clearPendaftaranRecords, insertPendaftaranRecord
 import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
 import { downloadTemplateFile } from "../services/templateService.js";
 import { scanPelayananTable } from "../services/pelayananScanner.js";
+import { getLocalTodayIso } from "../services/dateUtils.js";
 import {
   syncPatientToCkgbankot,
   syncLogToCkgbankot,
@@ -1755,7 +1756,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           if (inProgress && item._progressMsg) {
             const pctVal = typeof item._progressPct === "number" ? Math.max(0, Math.min(100, item._progressPct)) : 0;
             const barHtml = typeof item._progressPct === "number"
-              ? `<div style="width:100%;height:4px;background:rgba(148,163,184,0.22);border-radius:999px;overflow:hidden;margin-top:3px;"><div style="width:${pctVal}%;height:100%;background:#38bdf8;transition:width 0.25s ease;"></div></div>`
+              ? `<div style="width:100%;height:4px;background:rgba(148,163,184,0.22);border-radius:999px;overflow:hidden;margin-top:3px;"><div class="enco-progress-fill" style="width:${pctVal}%;"></div></div>`
               : "";
             detailLineHtml += `<div style="font-size:10px;color:#38bdf8;margin-top:2px;">${item._progressMsg}${barHtml}</div>`;
           } else if (isErr && item._errorMsg) {
@@ -2246,7 +2247,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             kategori: selectedCategory || "UMUM",
             status_pendaftaran: "Sudah Terdaftar",
             status_pelayanan: "Selesai Pelayanan",
-            tanggal_pelayanan: new Date().toISOString().split("T")[0],
+            tanggal_pelayanan: getLocalTodayIso(),
             raw_details: rec
           }).catch(e => console.warn("[ENCO Sync] syncPatient Pelayanan error:", e));
         }
@@ -2324,7 +2325,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           kategori: selectedCategory || "UMUM",
           status_pendaftaran: "Sudah Terdaftar",
           status_pelayanan: "Pernah Input",
-          tanggal_pelayanan: new Date().toISOString().split("T")[0],
+          tanggal_pelayanan: getLocalTodayIso(),
           raw_details: rec
         }).catch(e => console.warn("[ENCO Sync] syncPatient Pernah Input error:", e));
       }

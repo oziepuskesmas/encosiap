@@ -1,5 +1,6 @@
 // Service Sinkronisasi ENCO Chrome Extension ke Web Portal ckgbankot.web.id & D1 SQLite Database
 import { sanitizeName } from "./aiService.js";
+import { getLocalTodayIso } from "./dateUtils.js";
 
 const CKG_API_BASE = "https://ckgbankot.web.id";
 
@@ -225,8 +226,8 @@ export async function syncPatientToCkgbankot(patientObj) {
       kategori: String(patientObj.kategori || patientObj.category || "Umum").trim(),
       status_pendaftaran: String(patientObj.status_pendaftaran || "Sudah Terdaftar").trim(),
       status_pelayanan: String(patientObj.status_pelayanan || "Belum Pelayanan").trim(),
-      tanggal_daftar: String(patientObj.tanggal_daftar || new Date().toISOString().split("T")[0]).trim(),
-      tanggal_pelayanan: patientObj.tanggal_pelayanan || (patientObj.status_pelayanan === "Selesai Pelayanan" ? new Date().toISOString().split("T")[0] : ""),
+      tanggal_daftar: String(patientObj.tanggal_daftar || getLocalTodayIso()).trim(),
+      tanggal_pelayanan: patientObj.tanggal_pelayanan || (patientObj.status_pelayanan === "Selesai Pelayanan" ? getLocalTodayIso() : ""),
       petugas_enco: session?.nama_user || "Petugas",
       faskes: "Puskesmas Banjaran Kota",
       raw_details: patientObj.raw_details || patientObj.details || null

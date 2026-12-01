@@ -7,6 +7,7 @@ import { getUserData, getPendaftaranRecordByNik } from "../auth.js";
 import { recordToFieldValues, getDynamicDemographicRules, generateNormalFieldValues } from "../pelayananFormHelper.js";
 import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
 import { downloadTemplateFile } from "../services/templateService.js";
+import { getLocalTodayIso } from "../services/dateUtils.js";
 import { detectExcelMappingWithAI, sanitizeNik, sanitizeName, filterValidIdentityRows, formatSkippedIdentitySummary } from "../services/aiService.js";
 import { fetchBotQueueFromCkgbankot, updateQueueStatusToCkgbankot } from "../services/encoSyncService.js";
 
@@ -1326,7 +1327,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         nik: nik ?? "",
         tanggalLahir: tanggalLahir ?? "",
         nomorTiket: nomorTiket ?? "",
-        attendDate: new Date().toISOString().split("T")[0],
+        attendDate: getLocalTodayIso(),
         domicile: null,
         job: null,
         bornDate: null,

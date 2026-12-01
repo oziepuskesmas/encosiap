@@ -7,6 +7,7 @@ import { init as initPelayananInstan } from "./tabs/pelayanan-instan.js";
 import { initApiTestTab } from "./tabs/api-test.js";
 import { init as initVpnProxy } from "./tabs/vpnProxy.js";
 import { initDaftarLayani } from "./tabs/daftar-layani.js";
+import { initTatalaksanaLanjutan } from "./tabs/tatalaksana-lanjutan.js";
 import {
   getHistory,
   deleteLogEntry,
@@ -501,12 +502,14 @@ async function initPopup() {
     "api-test": "REG API",
     pengaturan: "PENGATURAN",
     "vpn-proxy": "VPN & ANTI-429",
-    "daftar-layani": "DAFTAR & LAYANI"
+    "daftar-layani": "ONE-STOP CKG",
+    "tatalaksana-lanjutan": "TATALAKSANA LANJUTAN"
   };
 
   const TAB_MENU_MAP = {
     pendaftaran: { menu: "pendaftaran", label: "PENDAFTARAN" },
     "pelayanan-instan": { menu: "pasien", label: "PASIEN" },
+    "daftar-layani": { menu: "pasien", label: "ONE-STOP CKG" },
     otomasi: { menu: "pelayanan", label: "PELAYANAN" }
   };
 
@@ -613,6 +616,7 @@ async function initPopup() {
     const tabApiTest = document.getElementById("tab-api-test");
     const tabVpnProxy = document.getElementById("tab-vpn-proxy");
     const tabDaftarLayani = document.getElementById("tab-daftar-layani");
+    const tabTatalaksanaLanjutan = document.getElementById("tab-tatalaksana-lanjutan");
 
     if (tabPendaftaran) tabPendaftaran.hidden = isHome || tabId !== "pendaftaran";
     if (tabOtomasi) tabOtomasi.hidden = isHome || tabId !== "otomasi";
@@ -622,6 +626,7 @@ async function initPopup() {
     if (tabApiTest) tabApiTest.hidden = isHome || tabId !== "api-test";
     if (tabVpnProxy) tabVpnProxy.hidden = isHome || tabId !== "vpn-proxy";
     if (tabDaftarLayani) tabDaftarLayani.hidden = isHome || tabId !== "daftar-layani";
+    if (tabTatalaksanaLanjutan) tabTatalaksanaLanjutan.hidden = isHome || tabId !== "tatalaksana-lanjutan";
 
     if (tabId === "vpn-proxy" && vpnProxyTab?.refreshUI) {
       try { vpnProxyTab.refreshUI(); } catch (_) { }
@@ -779,10 +784,17 @@ async function initPopup() {
     console.error("[initVpnProxy] error:", err);
   }
 
+  let daftarLayaniTab = null;
   try {
-    initDaftarLayani();
+    daftarLayaniTab = initDaftarLayani();
   } catch (err) {
     console.error("[initDaftarLayani] error:", err);
+  }
+
+  try {
+    initTatalaksanaLanjutan();
+  } catch (err) {
+    console.error("[initTatalaksanaLanjutan] error:", err);
   }
 
   const btnToggleHistory = document.getElementById("btn-toggle-history");
@@ -1580,7 +1592,9 @@ async function initPopup() {
 
       btnResume.addEventListener("click", async () => {
         let resumed = false;
-        if (currentMenu === "pendaftaran" && pendaftaranTab?.resumeFromLog) {
+        if (currentTabKey === "daftar-layani" && daftarLayaniTab?.resumeFromLog) {
+          resumed = await daftarLayaniTab.resumeFromLog(entry);
+        } else if (currentMenu === "pendaftaran" && pendaftaranTab?.resumeFromLog) {
           resumed = await pendaftaranTab.resumeFromLog(entry);
         } else if (currentMenu === "pasien" && pelayananInstanTab?.resumeFromLog) {
           resumed = await pelayananInstanTab.resumeFromLog(entry);
@@ -1589,6 +1603,7 @@ async function initPopup() {
         }
         if (resumed) {
           renderHistorySidebar(currentTabKey);
+          closeHistorySidebar?.();
         }
       });
 
@@ -1775,18 +1790,21 @@ async function initPopup() {
         pendaftaranRunning = false,
         pelayananRunning = false,
         otomasiRunning = false,
-        daftarLayaniRunning = false
+        daftarLayaniRunning = false,
+        tatalaksanaRunning = false
       } = await chrome.storage.session.get([
         "pendaftaranRunning",
         "pelayananRunning",
         "otomasiRunning",
-        "daftarLayaniRunning"
+        "daftarLayaniRunning",
+        "tatalaksanaRunning"
       ]);
 
       const tilePendaftaran = document.querySelector('.metro-tile[data-tab="pendaftaran"]');
       const tilePasien = document.querySelector('.metro-tile[data-tab="pelayanan-instan"]');
       const tilePelayanan = document.querySelector('.metro-tile[data-tab="otomasi"]');
       const tileDaftarLayani = document.querySelector('.metro-tile[data-tab="daftar-layani"]');
+      const tileTatalaksana = document.querySelector('.metro-tile[data-tab="tatalaksana-lanjutan"]');
 
       if (tilePendaftaran) {
         tilePendaftaran.classList.toggle("metro-tile--running", !!pendaftaranRunning);
@@ -1807,6 +1825,11 @@ async function initPopup() {
         tileDaftarLayani.classList.toggle("metro-tile--running", !!daftarLayaniRunning);
         const ind = tileDaftarLayani.querySelector('[data-tab-indicator="daftar-layani"]');
         if (ind) ind.textContent = daftarLayaniRunning ? "Berjalan" : "";
+      }
+      if (tileTatalaksana) {
+        tileTatalaksana.classList.toggle("metro-tile--running", !!tatalaksanaRunning);
+        const ind = tileTatalaksana.querySelector('[data-tab-indicator="tatalaksana-lanjutan"]');
+        if (ind) ind.textContent = tatalaksanaRunning ? "Berjalan" : "";
       }
 
       const { vpn_config } = await chrome.storage.local.get(["vpn_config"]);
@@ -1839,7 +1862,7 @@ async function initPopup() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session") {
-      if ("pendaftaranRunning" in changes || "pelayananRunning" in changes || "otomasiRunning" in changes || "daftarLayaniRunning" in changes || "pendaftaranPatients" in changes || "pelayanan-instan-records" in changes || "pelayananExcelPatients" in changes) {
+      if ("pendaftaranRunning" in changes || "pelayananRunning" in changes || "otomasiRunning" in changes || "daftarLayaniRunning" in changes || "tatalaksanaRunning" in changes || "pendaftaranPatients" in changes || "pelayanan-instan-records" in changes || "pelayananExcelPatients" in changes) {
         notifyPopupActivityChange();
       }
     }

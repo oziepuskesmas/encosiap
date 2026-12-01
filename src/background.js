@@ -26,6 +26,8 @@ import { Automation as e } from "./automation.js";
 import { PendaftaranAutomation as t } from "./pendaftaranAutomation.js";
 import { getCkgUser, runPendaftaranApi } from "./pendaftaranApi.js";
 import { runPelayananApi, fetchPendingPatientsApi, fetchAsikSchoolsApi, fetchAsikClassesApi } from "./pelayananApi.js";
+import { runTatalaksanaPatientApi } from "./services/tatalaksanaApi.js";
+import { getLocalTodayIso, createAutoDateResolver } from "./services/dateUtils.js";
 import { runFlow as a } from "./pelayananInstanAutomation.js";
 import { runUncheckAll as n } from "./uncheckUtils.js";
 import { setChromeProxy } from "./tabs/vpnProxy.js";
@@ -655,25 +657,276 @@ async function dispatchAsikLiveQueue() {
   }
 }
 
+// ── Tatalaksana Lanjutan Dispatcher (100% API) ─────────────────────────────
+let tatalaksanaQueue = [];
+let tatalaksanaRunning = false;
+let tatalaksanaAbortCtrl = null;
+let tatalaksanaStateLock = Promise.resolve();
+
+function persistTatalaksanaPatientState(pIndex, patch) {
+  if (typeof pIndex !== "number") return Promise.resolve();
+  tatalaksanaStateLock = tatalaksanaStateLock.then(async () => {
+    try {
+      const res = await chrome.storage.local.get("enco_tatalaksana_state");
+      const state = res?.enco_tatalaksana_state;
+      if (state?.patients?.[pIndex]) {
+        Object.assign(state.patients[pIndex], patch);
+        await chrome.storage.local.set({ enco_tatalaksana_state: state });
+      }
+    } catch (_) {}
+  });
+  return tatalaksanaStateLock;
+}
+
+async function dispatchTatalaksanaQueue(options = {}) {
+  if (!tatalaksanaRunning) return;
+
+  const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
+  const asikTab = tabs.find(t => t.url && t.url.includes("ckg-")) || tabs[0];
+  if (!asikTab) {
+    chrome.runtime.sendMessage({
+      type: "TATALAKSANA_PROGRESS",
+      isFinished: true,
+      error: "Tab SehatIndonesiaKu Kemkes tidak ditemukan. Silakan buka & login di tab Kemkes terlebih dahulu."
+    }).catch(() => {});
+    tatalaksanaRunning = false;
+    await chrome.storage.session.set({ tatalaksanaRunning: false });
+    return;
+  }
+
+  const tabId = asikTab.id;
+  tatalaksanaAbortCtrl = new AbortController();
+
+  let ckgUser = null;
+  try {
+    ckgUser = await getCkgUser(tabId);
+  } catch (err) {
+    console.error("[tatalaksana] Gagal getCkgUser:", err);
+    chrome.runtime.sendMessage({
+      type: "TATALAKSANA_PROGRESS",
+      isFinished: true,
+      error: "Gagal membaca sesi login ASIK (" + err.message + "). Pastikan sudah login di web Kemkes."
+    }).catch(() => {});
+    tatalaksanaRunning = false;
+    await chrome.storage.session.set({ tatalaksanaRunning: false });
+    return;
+  }
+
+  const stats = { done: 0, already: 0, skipped: 0, error: 0 };
+  const totalJobs = tatalaksanaQueue.length;
+  let processedCount = 0;
+  const calcPct = () => (totalJobs > 0 ? Math.min(100, Math.round((processedCount / totalJobs) * 100)) : 0);
+  const maxConcurrent = Math.max(1, Math.min(5, Number(options.concurrentLimit) || 1));
+  const interFormDelayMs = maxConcurrent > 1 ? 500 : 350;
+
+  const processOneTatalaksanaJob = async (curJob) => {
+    const pIndex = curJob.index ?? 0;
+    const patient = { ...curJob };
+
+    chrome.runtime.sendMessage({
+      type: "TATALAKSANA_PROGRESS",
+      index: pIndex,
+      status: "in-progress",
+      processedCount,
+      totalJobs,
+      pct: calcPct(),
+      itemPct: 5,
+      itemStep: "",
+      message: options.dryRun ? "Simulasi Tatalaksana (Dry Run)..." : "Memeriksa & mengisi tatalaksana..."
+    }).catch(() => {});
+
+    try {
+      const res = await runTatalaksanaPatientApi(tabId, patient, {
+        ckgUser,
+        isSchool: !!patient.isSchool,
+        excelRules: options.excelRules || [],
+        dryRun: !!options.dryRun,
+        interFormDelayMs,
+        onProgress: ({ step, total, itemName }) => {
+          const itemPct = total > 0 ? Math.min(99, Math.round((step / total) * 100)) : 50;
+          chrome.runtime.sendMessage({
+            type: "TATALAKSANA_PROGRESS",
+            index: pIndex,
+            status: "in-progress",
+            processedCount,
+            totalJobs,
+            pct: calcPct(),
+            itemPct,
+            itemStep: `${step}/${total}`,
+            message: `Item ${step}/${total}: ${itemName}`
+          }).catch(() => {});
+        }
+      });
+
+      processedCount++;
+      const pct = calcPct();
+
+      if (res.status === "already-done") {
+        stats.already++;
+        persistTatalaksanaPatientState(pIndex, {
+          _status: "already-done",
+          _progressMsg: res.reason || "Sudah ditatalaksana"
+        });
+        chrome.runtime.sendMessage({
+          type: "TATALAKSANA_PROGRESS",
+          index: pIndex,
+          status: "already-done",
+          processedCount,
+          totalJobs,
+          pct,
+          message: res.reason || "Sudah ditatalaksana"
+        }).catch(() => {});
+      } else if (res.status === "skipped") {
+        stats.skipped++;
+        persistTatalaksanaPatientState(pIndex, {
+          _status: "skipped",
+          _progressMsg: res.reason || "Tidak perlu tatalaksana"
+        });
+        chrome.runtime.sendMessage({
+          type: "TATALAKSANA_PROGRESS",
+          index: pIndex,
+          status: "skipped",
+          processedCount,
+          totalJobs,
+          pct,
+          message: res.reason || "Tidak perlu tatalaksana"
+        }).catch(() => {});
+      } else if (res.status === "done") {
+        stats.done++;
+        const msg = options.dryRun
+          ? `Dry Run OK (${res.submittedCount} item)`
+          : `Selesai (${res.submittedCount} tatalaksana)`;
+        persistTatalaksanaPatientState(pIndex, {
+          _status: "done",
+          _progressMsg: msg
+        });
+        chrome.runtime.sendMessage({
+          type: "TATALAKSANA_PROGRESS",
+          index: pIndex,
+          status: "done",
+          processedCount,
+          totalJobs,
+          pct,
+          message: msg
+        }).catch(() => {});
+      } else {
+        stats.error++;
+        const errTxt = (res.failedForms || []).map(f => `${f.name}: ${f.error}`).join("; ") || "Sebagian gagal";
+        persistTatalaksanaPatientState(pIndex, {
+          _status: "error",
+          _errorMsg: errTxt
+        });
+        chrome.runtime.sendMessage({
+          type: "TATALAKSANA_PROGRESS",
+          index: pIndex,
+          status: "error",
+          processedCount,
+          totalJobs,
+          pct,
+          message: errTxt
+        }).catch(() => {});
+      }
+    } catch (err) {
+      processedCount++;
+      stats.error++;
+      const errMsg = err?.message || String(err);
+      persistTatalaksanaPatientState(pIndex, {
+        _status: "error",
+        _errorMsg: errMsg
+      });
+      chrome.runtime.sendMessage({
+        type: "TATALAKSANA_PROGRESS",
+        index: pIndex,
+        status: "error",
+        processedCount,
+        totalJobs,
+        pct: calcPct(),
+        message: errMsg
+      }).catch(() => {});
+
+      if (errMsg.includes("401")) {
+        tatalaksanaRunning = false;
+        await chrome.storage.session.set({ tatalaksanaRunning: false });
+      }
+    }
+
+    if (tatalaksanaRunning && !tatalaksanaAbortCtrl?.signal?.aborted) {
+      await new Promise(r => setTimeout(r, options.delayMs || 1000));
+    }
+  };
+
+  const workerCount = Math.min(maxConcurrent, tatalaksanaQueue.length || 1);
+  const workers = Array.from({ length: workerCount }, () =>
+    (async () => {
+      while (tatalaksanaQueue.length > 0 && tatalaksanaRunning) {
+        if (tatalaksanaAbortCtrl?.signal?.aborted) break;
+        const job = tatalaksanaQueue.shift();
+        if (!job) break;
+        await processOneTatalaksanaJob(job);
+      }
+    })()
+  );
+
+  await Promise.all(workers);
+
+  const wasStopped = !tatalaksanaRunning || !!tatalaksanaAbortCtrl?.signal?.aborted;
+  tatalaksanaRunning = false;
+  await chrome.storage.session.set({ tatalaksanaRunning: false });
+  chrome.runtime.sendMessage({
+    type: "TATALAKSANA_PROGRESS",
+    isFinished: true,
+    wasStopped,
+    stats
+  }).catch(() => {});
+}
+
 // ── One-Stop CKG: Daftar & Layani Dispatcher ──────────────────────────────
 let daftarLayaniQueue = [];
 let daftarLayaniRunning = false;
 let daftarLayaniAbortCtrl = null;
 let daftarLayaniStateLock = Promise.resolve();
+const pendingDaftarLayaniPatches = new Map();
+let daftarLayaniFlushTimer = null;
 
-function persistDaftarLayaniPatientState(pIndex, patch) {
-  if (typeof pIndex !== "number") return Promise.resolve();
+function flushDaftarLayaniState() {
+  if (daftarLayaniFlushTimer) {
+    clearTimeout(daftarLayaniFlushTimer);
+    daftarLayaniFlushTimer = null;
+  }
+  if (pendingDaftarLayaniPatches.size === 0) return daftarLayaniStateLock;
+  const snapshot = Array.from(pendingDaftarLayaniPatches.entries());
+  pendingDaftarLayaniPatches.clear();
+
   daftarLayaniStateLock = daftarLayaniStateLock.then(async () => {
     try {
       const res = await chrome.storage.local.get("enco_daftar_layani_state");
       const state = res?.enco_daftar_layani_state;
-      if (state && Array.isArray(state.patients) && state.patients[pIndex]) {
-        state.patients[pIndex] = { ...state.patients[pIndex], ...patch };
+      if (state && Array.isArray(state.patients)) {
+        for (const [idx, patch] of snapshot) {
+          if (state.patients[idx]) {
+            Object.assign(state.patients[idx], patch);
+          }
+        }
         await chrome.storage.local.set({ enco_daftar_layani_state: state });
       }
     } catch (_) {}
   });
   return daftarLayaniStateLock;
+}
+
+function persistDaftarLayaniPatientState(pIndex, patch) {
+  if (typeof pIndex !== "number") return Promise.resolve();
+  const prev = pendingDaftarLayaniPatches.get(pIndex) || {};
+  pendingDaftarLayaniPatches.set(pIndex, { ...prev, ...patch });
+  if (pendingDaftarLayaniPatches.size >= 10) {
+    return flushDaftarLayaniState();
+  }
+  if (!daftarLayaniFlushTimer) {
+    daftarLayaniFlushTimer = setTimeout(() => {
+      flushDaftarLayaniState().catch(() => {});
+    }, 1500);
+  }
+  return Promise.resolve();
 }
 
 async function dispatchDaftarLayaniQueue(options = {}) {
@@ -744,7 +997,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
   const targetPelayananUrl = isSchool
     ? "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan-sekolah"
     : "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan";
-  const todayIso = new Date().toISOString().split("T")[0];
+  const resolveScreeningDate = createAutoDateResolver(options.screeningDate);
   const stats = {
     total: daftarLayaniQueue.length,
     done: 0,
@@ -765,7 +1018,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
     kelurahan: p.kelurahan || p.desa || p.subdistrict || "",
     alamat: p.alamat || p.detailalamat || p.detaildomisili || p.address || "",
     kategori: categoryLabel,
-    tanggal_daftar: options.screeningDate || p.screening_date || todayIso,
+    tanggal_daftar: p.screening_date || resolveScreeningDate(),
     raw_details: p,
     ...extra
   });
@@ -776,7 +1029,8 @@ async function dispatchDaftarLayaniQueue(options = {}) {
 
   const processOneDaftarLayaniJob = async (curJob) => {
     const pIndex = curJob.index ?? 0;
-    const patient = { ...curJob };
+    const activeScreeningDate = resolveScreeningDate();
+    const patient = { ...curJob, screening_date: activeScreeningDate };
     const dryRun = !!options.dryRun;
 
     console.log(`[daftarLayani] Mulai proses [${pIndex + 1}]: ${patient.nama} (NIK: ${patient.nik || "-"})`);
@@ -980,7 +1234,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
         telinga: cleanVal(patient.telinga || patient.serumentelinga),
         mata: cleanVal(patient.mata),
         gigi: cleanVal(patient.gigi || patient.caries || patient.karies),
-        attendDate: options.screeningDate || patient.screening_date || null
+        attendDate: activeScreeningDate
       };
 
       const { ckg_ranges: nrApi } = await chrome.storage.local.get("ckg_ranges");
@@ -1000,7 +1254,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
             regId,
             ticketNumber,
             isSchool,
-            screeningDate: options.screeningDate || patient.screening_date || null,
+            screeningDate: activeScreeningDate,
             dryRun: false,
             fieldRules: apiRules,
             interFormDelayMs,
@@ -1069,7 +1323,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
         await openPatientInTable(tabId, patientMatch);
 
         // 3. Konfirmasi modal tanggal jika muncul
-        await confirmMulaiPemeriksaanIfPresent(tabId, options.screeningDate || patient.screening_date || null);
+        await confirmMulaiPemeriksaanIfPresent(tabId, activeScreeningDate);
 
         // 4. Ekstrak detail pasien dan gabungkan seluruh nilai klinis dari Excel (termasuk alias kolom Laporan CKG)
         const pDetail = await extractDetailPatientState(tabId).catch(() => null);
@@ -1081,7 +1335,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
           kategori: pDetail?.kategori || (isSchool ? "anak" : "dewasa"),
           jenisKelamin: pDetail?.jenisKelamin || fallbackGender,
           jenis_kelamin: pDetail?.jenisKelamin || fallbackGender,
-          attendDate: pDetail?.attendDate || options.screeningDate || patient.screening_date || null
+          attendDate: pDetail?.attendDate || activeScreeningDate
         };
 
         // 5. Uncheck layanan tambahan & generate rules skrining dari data Excel
@@ -1168,7 +1422,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
             no_tiket: ticketNumber || patientData.nomorTiket || "",
             status_pendaftaran: "Sudah Terdaftar",
             status_pelayanan: "Selesai Pelayanan",
-            tanggal_pelayanan: patientData.attendDate || options.screeningDate || todayIso,
+            tanggal_pelayanan: patientData.attendDate || activeScreeningDate || getLocalTodayIso(),
             raw_details: { ...patient, ...patientData }
           })).catch(() => {})
         ]);
@@ -1243,6 +1497,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
   );
 
   const wasStopped = !daftarLayaniRunning || !!daftarLayaniAbortCtrl?.signal?.aborted;
+  await flushDaftarLayaniState().catch(() => {});
 
   if (syncEnabled && (stats.done + stats.already + stats.error) > 0) {
     await flushPendingPatientSync().catch(() => {});
@@ -2167,6 +2422,29 @@ async function D(s) {
       return { ok: true };
     }
 
+    case "RUN_TATALAKSANA_BATCH": {
+      const { rows = [], delayMs = 1000, concurrentLimit = 1, dryRun = false, excelRules = [] } = s;
+      tatalaksanaQueue = [...rows];
+      tatalaksanaRunning = true;
+      await chrome.storage.session.set({ tatalaksanaRunning: true });
+      setTimeout(() => {
+        dispatchTatalaksanaQueue({ delayMs, concurrentLimit, dryRun, excelRules }).catch(e =>
+          console.error("[RUN_TATALAKSANA_BATCH] error:", e)
+        );
+      }, 50);
+      return { ok: true };
+    }
+
+    case "TATALAKSANA_STOP": {
+      tatalaksanaQueue = [];
+      tatalaksanaRunning = false;
+      if (tatalaksanaAbortCtrl) {
+        try { tatalaksanaAbortCtrl.abort(); } catch (_) {}
+      }
+      await chrome.storage.session.set({ tatalaksanaRunning: false });
+      return { ok: true };
+    }
+
     case "FETCH_ASIK_SCHOOLS_API": {
       try {
         const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
@@ -2206,10 +2484,17 @@ async function D(s) {
           isSchool,
           includeBelum: s.includeBelum !== false,
           includeSedang: s.includeSedang !== false,
+          includeSelesai: s.includeSelesai === true,
           screeningStartDate: s.screeningStartDate || null,
           screeningEndDate: s.screeningEndDate || null,
           schoolCode: s.schoolCode || "",
-          classCode: s.classCode || ""
+          classCode: s.classCode || "",
+          onProgress: info => {
+            chrome.runtime.sendMessage({
+              type: "SCAN_ASIK_PROGRESS",
+              ...info
+            }).catch(() => {});
+          }
         });
         return { ok: true, patients, isSchool };
       } catch (err) {

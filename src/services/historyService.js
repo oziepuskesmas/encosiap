@@ -161,6 +161,43 @@ export function formatLogDate(timestamp = Date.now()) {
   return `${day}/${month}/${year}, ${hours}:${mins}`;
 }
 
+export async function getHistoryEntryDetail(menu, logId) {
+  if (!logId) return null;
+  const storageKey = await getAccountStorageKey();
+  const petugas = await getCurrentPetugasName();
+  const localData = await chrome.storage.local.get(storageKey);
+  const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
+  const list = Array.isArray(allHist[menu]) ? allHist[menu] : [];
+  let entry = list.find(l => l.id === logId) || null;
+
+  if (entry && Array.isArray(entry.data) && entry.data.length > 0) {
+    return entry;
+  }
+
+  if (petugas && petugas !== "Petugas") {
+    try {
+      const detailRes = await fetch(
+        `${CKG_API_BASE}/api/enco/sessions/detail?id=${encodeURIComponent(logId)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`
+      );
+      const detailData = await detailRes.json();
+      if (detailData.success && Array.isArray(detailData.session?.data) && detailData.session.data.length > 0) {
+        if (entry) {
+          entry = { ...entry, data: detailData.session.data };
+          allHist[menu] = list.map(l => (l.id === logId ? entry : l));
+        } else {
+          entry = detailData.session;
+          allHist[menu] = [entry, ...list];
+        }
+        await chrome.storage.local.set({ [storageKey]: allHist });
+        return entry;
+      }
+    } catch (err) {
+      console.warn("[historyService] getHistoryEntryDetail error:", err);
+    }
+  }
+  return entry;
+}
+
 /**
  * Mengambil seluruh riwayat untuk menu tertentu ("pendaftaran" | "pasien" | "pelayanan")
  * Bridging langsung dengan Cloud R2 ckgbankot sebagai sumber kebenaran utama
@@ -181,9 +218,16 @@ export async function getHistory(menu) {
         if (data.success && Array.isArray(data.data)) {
           const localData = await chrome.storage.local.get(storageKey);
           const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
-          allHist[menu] = data.data;
+          const prevList = Array.isArray(allHist[menu]) ? allHist[menu] : [];
+          const prevMap = new Map(prevList.map(item => [item.id, item]));
+          allHist[menu] = data.data.map(item => {
+            if ((!Array.isArray(item.data) || item.data.length === 0) && prevMap.get(item.id)?.data?.length) {
+              return { ...item, data: prevMap.get(item.id).data };
+            }
+            return item;
+          });
           await chrome.storage.local.set({ [storageKey]: allHist });
-          return data.data;
+          return allHist[menu];
         }
       } catch (netErr) {
         console.warn("[historyService] Bridging cloud gagal, beralih ke cache lokal:", netErr);

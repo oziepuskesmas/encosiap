@@ -986,13 +986,13 @@ body.has-history-sidebar .popup {
 .metro-tile--slate,
 .metro-tile--amber,
 .metro-tile--purple {
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.92) 100%);
-  border-color: rgba(56, 189, 248, 0.22);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(15, 23, 42, 0.88) 100%);
+  border-color: rgba(56, 189, 248, 0.42);
 }
 
 .metro-tile--wide {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18) 0%, rgba(15, 23, 42, 0.94) 100%);
-  border-color: rgba(56, 189, 248, 0.34);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.32) 0%, rgba(15, 23, 42, 0.88) 100%);
+  border-color: rgba(56, 189, 248, 0.48);
 }
 
 .metro-tile--blue::before,
@@ -1121,10 +1121,19 @@ body.has-history-sidebar .popup {
   line-height: 1.15;
 }
 
-/* Pulse beacon indicator on tile when task is running */
+/* Green blinking light indicator on tile when task is running */
 .metro-tile--running {
-  border-color: #00f0ff !important;
-  box-shadow: 0 0 16px rgba(0, 240, 255, 0.45) !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.36) 0%, rgba(6, 78, 59, 0.88) 100%) !important;
+  border-color: #22c55e !important;
+  animation: runningTileBlink 1.15s ease-in-out infinite !important;
+}
+
+.metro-tile--running::before {
+  background: linear-gradient(90deg, transparent, #4ade80, transparent) !important;
+}
+
+.metro-tile--running svg {
+  stroke: #4ade80 !important;
 }
 
 .metro-tile__indicator {
@@ -1133,21 +1142,73 @@ body.has-history-sidebar .popup {
   right: 10px;
   display: none;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: 5px;
+  padding: 2px 7px;
   border-radius: 10px;
-  background: rgba(0, 240, 255, 0.2);
-  border: 1px solid rgba(0, 240, 255, 0.6);
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(74, 222, 128, 0.75);
   font-family: var(--font-cyber);
   font-size: 8px;
   font-weight: 800;
-  color: #00f0ff;
+  color: #86efac;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .metro-tile--running .metro-tile__indicator {
   display: inline-flex;
+}
+
+.metro-tile--running .metro-tile__indicator::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+  animation: runningDotBlink 0.75s ease-in-out infinite;
+}
+
+@keyframes runningTileBlink {
+  0%, 100% {
+    border-color: rgba(34, 197, 94, 0.55);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.25), inset 0 0 8px rgba(34, 197, 94, 0.12);
+  }
+  50% {
+    border-color: #4ade80;
+    box-shadow: 0 0 22px rgba(74, 222, 128, 0.75), inset 0 0 16px rgba(34, 197, 94, 0.35);
+  }
+}
+
+@keyframes runningDotBlink {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+    box-shadow: 0 0 2px #4ade80;
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+    box-shadow: 0 0 10px #4ade80, 0 0 16px #22c55e;
+  }
+}
+
+.enco-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 35%, #4ade80 65%, #0284c7 100%);
+  background-size: 200% 100%;
+  animation: encoProgressFlow 1.15s linear infinite;
+  transition: width 0.25s ease;
+}
+
+@keyframes encoProgressFlow {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 @keyframes cyberBeaconPulse {

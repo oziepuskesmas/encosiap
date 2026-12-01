@@ -1,8 +1,9 @@
 import * as SurveyImport from "./lib/survey.core.min.js";
 import { postWithAuthRetry } from "./pendaftaranApi.js";
 import { recordToFieldRules } from "./pelayananFormHelper.js";
+import { getLocalTodayIso, getLocalDateOffsetIso } from "./services/dateUtils.js";
 
-const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
+export const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
 const LIST_KUNJUNGAN_UMUM_URL = "/api/pkg/ssi/list-kunjungan-umum";
 const LIST_KUNJUNGAN_SEKOLAH_URL = "/api/pkg/ssi/list-kunjungan-sekolah";
 const SET_STATUS_URL = "/api/pkg/ssi/set-status";
@@ -10,9 +11,9 @@ const SKIP_FORM_URL = "/api/pkg/skip-form";
 const SENT_REPORT_URL = "/api/pkg/ssi/sent-report";
 
 const FORM_BASE_URL = "https://form.kemkes.go.id";
-const FORM_GET_ONE_URL = `${FORM_BASE_URL}/api/proxy/kes-screening/asik/screening/asik/form-get-one`;
+export const FORM_GET_ONE_URL = `${FORM_BASE_URL}/api/proxy/kes-screening/asik/screening/asik/form-get-one`;
 const FORM_SUBMIT_URL = `${FORM_BASE_URL}/api/proxy/kes-screening/asik/screening/asik/form-submit`;
-const FORM_SUBMIT_TATALAKSANA_URL = `${FORM_BASE_URL}/api/proxy/kes-screening/asik/screening/asik/intervensi-form-submit`;
+export const FORM_SUBMIT_TATALAKSANA_URL = `${FORM_BASE_URL}/api/proxy/kes-screening/asik/screening/asik/intervensi-form-submit`;
 
 const FALLBACK_KEYSET_STRING =
   '{"primaryKeyId":1635202106,"key":[{"keyData":{"typeUrl":"type.googleapis.com/google.crypto.tink.AesGcmKey","value":"GiBjNRuROYnzGjXh2hwlixQYDjNPoylOXOjtfqIL//F3Fg==","keyMaterialType":"SYMMETRIC"},"status":"ENABLED","keyId":1635202106,"outputPrefixType":"TINK"}]}';
@@ -42,7 +43,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const SSI_TRANSIENT_STATUSES = new Set([0, 429, 500, 502, 503, 504]);
 
-async function postSsiWithRetry(tabId, endpoint, payload, maxRetries = 5) {
+export async function postSsiWithRetry(tabId, endpoint, payload, maxRetries = 5) {
   let lastRes = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     lastRes = await postWithAuthRetry(tabId, endpoint, payload);
@@ -441,7 +442,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 export async function resolveRegId(tabId, { regId, ticketNumber, nik, faskesCode, userId = "", isSchool = false, screeningDate } = {}) {
   if (regId) return regId;
   const endpoint = isSchool ? LIST_KUNJUNGAN_SEKOLAH_URL : LIST_KUNJUNGAN_UMUM_URL;
-  const today = screeningDate || new Date().toISOString().slice(0, 10);
+  const today = screeningDate || getLocalTodayIso();
 
   const buildPayload = (useNikFallback = false) => {
     if (isSchool) {
@@ -598,11 +599,19 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
 
   // 2. Mulai layanan jika belum dimulai
   if (!dryRun && !serviceStatus.includes("sedang") && !serviceStatus.includes("selesai")) {
+    const attendIso = String(detailData?.treatment?.attend_date || "").trim().slice(0, 10);
+    const todayIso = getLocalTodayIso();
+    const validBackdate =
+      screeningDate &&
+      screeningDate < todayIso &&
+      (!attendIso || screeningDate >= attendIso)
+        ? screeningDate
+        : "";
     const startPayload = {
       faskes_code: faskesCode,
       reg_id: regId,
       status_code: "layanan-mulai",
-      backdate: screeningDate || ""
+      backdate: validBackdate
     };
     const startRes = await postSsiWithRetry(tabId, SET_STATUS_URL, startPayload);
     if (!startRes.ok) {
@@ -774,11 +783,13 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
     isSchool = false,
     includeBelum = true,
     includeSedang = true,
+    includeSelesai = false,
     screeningStartDate = null,
     screeningEndDate = null,
     schoolCode = "",
     classCode = "",
-    maxPagesPerTab = 100
+    maxPagesPerTab = 100,
+    onProgress = null
   } = options;
 
   const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
@@ -787,8 +798,8 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
     throw new Error("Sekolah wajib dipilih untuk scan CKG Sekolah.");
   }
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+  const today = getLocalTodayIso(now);
+  const thirtyDaysAgo = getLocalDateOffsetIso(-30, now);
   const startDate = screeningStartDate || (isSchool ? today : thirtyDaysAgo);
   const endDate = screeningEndDate || today;
 
@@ -798,6 +809,9 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
   }
   if (includeSedang) {
     statuses.push({ code: "layanan-mulai", label: "Sedang Pemeriksaan" });
+  }
+  if (includeSelesai) {
+    statuses.push({ code: "layanan-final", label: "Selesai Pemeriksaan" });
   }
 
   const endpoint = isSchool ? LIST_KUNJUNGAN_SEKOLAH_URL : LIST_KUNJUNGAN_UMUM_URL;
@@ -874,6 +888,25 @@ export async function fetchPendingPatientsApi(tabId, options = {}) {
           sourceTab: st.label,
           isSchool: !!isSchool
         });
+      }
+
+      if (typeof onProgress === "function") {
+        const estTotalPages = totalPage > 0
+          ? totalPage
+          : totalData > 0 && effectiveLimit > 0
+            ? Math.ceil(totalData / effectiveLimit)
+            : page;
+        const pct = estTotalPages > 0 ? Math.min(100, Math.round((page / estTotalPages) * 100)) : 0;
+        try {
+          onProgress({
+            page,
+            totalPage: estTotalPages,
+            totalData,
+            fetchedCount: patients.length,
+            statusLabel: st.label,
+            pct
+          });
+        } catch (_) {}
       }
 
       if (totalPage > 0) {

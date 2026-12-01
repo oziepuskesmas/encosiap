@@ -6,6 +6,7 @@ import {
   addLogEntry,
   updateActiveLog,
   getHistory,
+  getHistoryEntryDetail,
   setActiveLogId,
   deleteLogEntry,
   formatLogDate,
@@ -13,6 +14,7 @@ import {
 } from "../services/historyService.js";
 import { fetchBotQueueFromCkgbankot } from "../services/encoSyncService.js";
 import { sanitizeName, filterValidIdentityRows, formatSkippedIdentitySummary } from "../services/aiService.js";
+import { getLocalTodayIso } from "../services/dateUtils.js";
 
 export function initDaftarLayani() {
   const container = document.getElementById("tab-daftar-layani");
@@ -96,7 +98,7 @@ export function initDaftarLayani() {
       <!-- Start / Stop selalu terlihat -->
       <div style="display: flex; gap: 6px;">
         <button id="dl-btn-start" class="btn btn--primary dl-btn-start" type="button" disabled style="width: 100%; font-size: 11.5px; padding: 8px 12px; font-weight: 700; white-space: nowrap; display: flex; align-items: center; justify-content: center;">
-          ▶ Mulai Proses (Daftar &amp; Layani)
+          ▶ Mulai Proses (One-Stop CKG)
         </button>
         <button id="dl-btn-stop" class="btn btn--danger" type="button" hidden style="width: 100%; font-size: 11.5px; padding: 8px 12px; font-weight: 700; white-space: nowrap; display: none; align-items: center; justify-content: center;">
           ⏹ Hentikan Proses
@@ -189,12 +191,7 @@ export function initDaftarLayani() {
   const pageControlsEl = container.querySelector("#dl-page-controls");
 
   // Set default date to today
-  const now = new Date();
-  inputDate.value = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0")
-  ].join("-");
+  inputDate.value = getLocalTodayIso();
   inputDate.addEventListener("click", () => {
     try { inputDate.showPicker?.(); } catch (_) {}
   });
@@ -211,6 +208,7 @@ export function initDaftarLayani() {
         fileName: loadedFileName,
         category: selCategory.value,
         screeningDate: inputDate.value,
+        lastSavedDate: getLocalTodayIso(),
         delay: inputDelay.value,
         concurrent: inputConcurrent?.value || "1",
         dryRun: chkDryRun.checked,
@@ -324,9 +322,9 @@ export function initDaftarLayani() {
     } else if (p._status === "in-progress" && p._progressMsg) {
       const pctVal = typeof p._progressPct === "number" ? Math.max(0, Math.min(100, p._progressPct)) : 0;
       const barHtml = typeof p._progressPct === "number"
-        ? `<div style="width: 100%; height: 4px; background: rgba(148,163,184,0.22); border-radius: 999px; overflow: hidden; margin-top: 3px;"><div style="width: ${pctVal}%; height: 100%; background: #38bdf8; transition: width 0.25s ease;"></div></div>`
+        ? `<div style="width: 100%; height: 4px; background: rgba(148,163,184,0.22); border-radius: 999px; overflow: hidden; margin-top: 3px;"><div class="enco-progress-fill" data-dl-bar style="width: ${pctVal}%;"></div></div>`
         : "";
-      msgInfo = `<div style="font-size: 10px; color: #38bdf8; margin-top: 2px;">${p._progressMsg}${barHtml}</div>`;
+      msgInfo = `<div style="font-size: 10px; color: #38bdf8; margin-top: 2px;"><span data-dl-msg>${p._progressMsg}</span>${barHtml}</div>`;
     }
     return { badgeCls, badgeText, ticketInfo, msgInfo };
   }
@@ -376,7 +374,7 @@ export function initDaftarLayani() {
         ${schoolHtml}
         ${msgInfo}
       </div>
-      <span class="progress-badge ${badgeCls}" style="flex-shrink: 0; font-size: 10px; padding: 2px 8px; border-radius: 4px;">${badgeText}</span>
+      <span class="progress-badge ${badgeCls}" data-dl-badge style="flex-shrink: 0; font-size: 10px; padding: 2px 8px; border-radius: 4px;">${badgeText}</span>
     `;
   }
 
@@ -422,14 +420,14 @@ export function initDaftarLayani() {
       p => getPatientFilterCategory(p) === "error" && !isNonRetryableInvalid(p)
     ).length;
     const filterTitleMap = {
-      all: "Daftar & Layani",
+      all: "One-Stop CKG",
       pending: `Belum Entry (${counts.pending})`,
       "in-progress": `Sedang Entry (${counts["in-progress"]})`,
       already: `Sudah Entry (${counts.already})`,
       done: `Selesai (${counts.done})`,
       error: `Ulangi Error (${retryableErrors})`
     };
-    btnStart.textContent = `▶ Mulai Proses (${filterTitleMap[activeFilter] || "Daftar & Layani"})`;
+    btnStart.textContent = `▶ Mulai Proses (${filterTitleMap[activeFilter] || "One-Stop CKG"})`;
     return counts;
   }
 
@@ -587,7 +585,7 @@ export function initDaftarLayani() {
       return `
         <li class="dl-history-item" data-log-id="${entry.id}">
           <div class="dl-history-meta">
-            <span class="dl-history-title">${entry.fileName || "Sesi Daftar & Layani"}</span>
+            <span class="dl-history-title">${entry.fileName || "Sesi One-Stop CKG"}</span>
             <span class="dl-history-sub">${dateStr} · Total ${total} (✓${done} · ↺${already} · ✕${err})</span>
           </div>
           <div style="display: flex; gap: 4px; flex-shrink: 0;">
@@ -611,38 +609,57 @@ export function initDaftarLayani() {
     historyDrawer.style.display = "none";
   });
 
+  async function resumeFromLog(entryOrId) {
+    if (isRunning) {
+      alert("Hentikan proses yang sedang berjalan terlebih dahulu.");
+      return false;
+    }
+    const logId = typeof entryOrId === "string" ? entryOrId : entryOrId?.id;
+    let entry = typeof entryOrId === "object" && Array.isArray(entryOrId?.data) && entryOrId.data.length
+      ? entryOrId
+      : await getHistoryEntryDetail("pasien", logId);
+
+    if (!entry || !Array.isArray(entry.data) || !entry.data.length) {
+      historyDrawer.style.display = "none";
+      statusMsg.textContent = "Data pasien pada log ini kosong atau belum tersedia.";
+      alert("Data pasien pada log ini kosong atau belum tersedia di server.");
+      return false;
+    }
+
+    patients = entry.data.map(p => ({
+      ...p,
+      nama: sanitizeName(p.nama || p.name || ""),
+      _status: p._status === "in-progress" ? "idle" : (p._status || "idle"),
+      _progressMsg: "",
+      _progressPct: null,
+      _formStep: ""
+    }));
+    loadedFileName = entry.fileName || "Log Riwayat";
+    if (entry.category) selCategory.value = entry.category;
+    activeFilter = "all";
+    currentPage = 1;
+    await setActiveLogId("pasien", entry.id).catch(() => {});
+    saveState();
+    renderList();
+    historyDrawer.style.display = "none";
+    const sisa = patients.filter(p => p._status !== "done" && p._status !== "already-screened").length;
+    statusMsg.textContent = `Log "${loadedFileName}" dimuat (${patients.length} pasien, ${sisa} belum selesai).`;
+    return true;
+  }
+
   historyListUl.addEventListener("click", async (e) => {
     const loadBtn = e.target.closest(".dl-history-load");
     if (loadBtn) {
-      if (isRunning) {
-        alert("Hentikan proses yang sedang berjalan terlebih dahulu.");
-        return;
-      }
       const logId = loadBtn.dataset.logId;
-      const logs = (await getHistory("pasien").catch(() => [])) || [];
-      const entry = logs.find(l => l.id === logId);
-      if (!entry || !Array.isArray(entry.data) || !entry.data.length) {
-        statusMsg.textContent = "Data pasien pada log ini kosong.";
-        return;
+      const origText = loadBtn.textContent;
+      loadBtn.disabled = true;
+      loadBtn.textContent = "Memuat...";
+      try {
+        await resumeFromLog(logId);
+      } finally {
+        loadBtn.disabled = false;
+        loadBtn.textContent = origText;
       }
-      patients = entry.data.map(p => ({
-        ...p,
-        nama: sanitizeName(p.nama || p.name || ""),
-        _status: p._status === "in-progress" ? "idle" : (p._status || "idle"),
-        _progressMsg: "",
-        _progressPct: null,
-        _formStep: ""
-      }));
-      loadedFileName = entry.fileName || "Log Riwayat";
-      if (entry.category) selCategory.value = entry.category;
-      activeFilter = "all";
-      currentPage = 1;
-      await setActiveLogId("pasien", entry.id).catch(() => {});
-      saveState();
-      renderList();
-      historyDrawer.style.display = "none";
-      const sisa = patients.filter(p => p._status !== "done" && p._status !== "already-screened").length;
-      statusMsg.textContent = `Log "${loadedFileName}" dimuat (${patients.length} pasien, ${sisa} belum selesai).`;
       return;
     }
 
@@ -822,7 +839,7 @@ export function initDaftarLayani() {
           return;
         }
 
-        loadedFileName = file.name || "Daftar & Layani Excel";
+        loadedFileName = file.name || "One-Stop CKG Excel";
         currentPage = 1;
         statusMsg.textContent = skippedCount > 0
           ? `${patients.length} pasien valid dimuat (${skippedCount} baris dilewati: ${skipSummary}).`
@@ -985,10 +1002,20 @@ export function initDaftarLayani() {
       }
 
       if (status === "in-progress" && !isFinished && typeof index === "number" && patients[index]) {
-        // Fast path O(1): saat update form in-progress, jangan hitung ulang stats ribuan data & jangan saveState
+        // Fast path O(1): update teks & width progress bar in-place tanpa rebuild innerHTML tiap form
         const existingRow = document.getElementById(`dl-row-${index}`);
         if (existingRow) {
-          existingRow.innerHTML = renderRowInner(patients[index], index);
+          const msgEl = existingRow.querySelector("[data-dl-msg]");
+          const barEl = existingRow.querySelector("[data-dl-bar]");
+          const badgeEl = existingRow.querySelector("[data-dl-badge]");
+          const { badgeText } = getRowParts(patients[index]);
+          if (msgEl && barEl && typeof patients[index]._progressPct === "number") {
+            msgEl.textContent = patients[index]._progressMsg || "";
+            barEl.style.width = `${Math.max(0, Math.min(100, patients[index]._progressPct))}%`;
+            if (badgeEl) badgeEl.textContent = badgeText;
+          } else {
+            existingRow.innerHTML = renderRowInner(patients[index], index);
+          }
         } else if (activeFilter === "all") {
           const targetPage = Math.floor(index / PAGE_SIZE) + 1;
           if (currentPage !== targetPage) currentPage = targetPage;
@@ -1024,7 +1051,7 @@ export function initDaftarLayani() {
           ? (wasStopped ? "paused" : gagal > 0 ? "has-error" : "completed")
           : "running";
         debouncedUpdateActiveLog({
-          fileName: loadedFileName ? `[One-Stop] ${loadedFileName}` : "[One-Stop] Daftar & Layani",
+          fileName: loadedFileName ? `[One-Stop] ${loadedFileName}` : "One-Stop CKG",
           category: selCategory.value || "UMUM",
           total: patients.length,
           berhasil,
@@ -1040,13 +1067,12 @@ export function initDaftarLayani() {
         setRunningUI(false);
         statusMsg.textContent = wasStopped
           ? "Proses dihentikan oleh pengguna."
-          : "Semua proses Daftar & Layani telah selesai!";
+          : "Semua proses One-Stop CKG telah selesai!";
         saveState();
       } else {
         if (typeof index === "number" && status !== "in-progress") {
           statusMsg.textContent = `Memproses pasien ${index + 1}/${patients.length}: ${patients[index]?.nama || ""} (${message || ""})`;
         }
-        debouncedSaveState(2500);
       }
     }
   });
@@ -1072,7 +1098,10 @@ export function initDaftarLayani() {
       }
       if (data.fileName) loadedFileName = data.fileName;
       if (data.category) selCategory.value = data.category;
-      if (data.screeningDate) inputDate.value = data.screeningDate;
+      if (data.screeningDate) {
+        const wasFollowingToday = data.lastSavedDate && data.screeningDate === data.lastSavedDate;
+        inputDate.value = wasFollowingToday ? getLocalTodayIso() : data.screeningDate;
+      }
       if (data.delay) inputDelay.value = data.delay;
       if (data.concurrent && inputConcurrent) {
         const c = parseInt(data.concurrent, 10);
@@ -1090,4 +1119,6 @@ export function initDaftarLayani() {
       }
     }
   }).catch(() => {});
+
+  return { resumeFromLog };
 }
