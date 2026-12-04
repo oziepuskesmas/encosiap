@@ -7,39 +7,66 @@
 const STORAGE_KEY = "enco_log_history";
 const ACTIVE_LOG_PREFIX = "enco_active_log_";
 const CKG_API_BASE = "https://ckgbankot.web.id";
+const ENCO_WEB_API_BASE = "https://enco.web.id";
 
 const listeners = new Set();
 const syncTimeoutMap = new Map();
+
+async function getAuthSessionContext() {
+  try {
+    const data = await chrome.storage.local.get(["enco_user_session", "enco_web_session"]);
+    const ckgUser = data.enco_user_session?.nama_user;
+    if (ckgUser && ckgUser.trim()) {
+      const slug = ckgUser.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
+      return {
+        mode: "ckgbankot",
+        petugas: ckgUser,
+        storageKey: `enco_log_history_${slug}`,
+        token: null
+      };
+    }
+    const webSession = data.enco_web_session;
+    if (webSession && webSession.token) {
+      const rawId = String(webSession.tenant?.id || webSession.user?.id || "client");
+      const slug = rawId.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
+      return {
+        mode: "enco_web",
+        petugas: webSession.tenant?.name || webSession.user?.full_name || "ENCO Client",
+        storageKey: `enco_log_history_web_${slug}`,
+        token: webSession.token
+      };
+    }
+  } catch (_) { }
+  return { mode: "none", petugas: "Petugas", storageKey: STORAGE_KEY, token: null };
+}
+
+function normalizeCloudSessionRow(row) {
+  if (!row || typeof row !== "object") return row;
+  return {
+    ...row,
+    fileName: row.fileName ?? row.file_name ?? "",
+    pernahInput: row.pernahInput ?? row.pernah_input ?? 0
+  };
+}
 
 /**
  * Mendapatkan storage key lokal yang terikat dengan akun petugas yang sedang login
  */
 async function getAccountStorageKey() {
-  try {
-    const data = await chrome.storage.local.get(["enco_user_session"]);
-    const user = data.enco_user_session?.nama_user;
-    if (user && user.trim()) {
-      const slug = user.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
-      return `enco_log_history_${slug}`;
-    }
-  } catch (_) { }
-  return STORAGE_KEY;
+  const ctx = await getAuthSessionContext();
+  return ctx.storageKey;
 }
 
 /**
  * Mendapatkan nama petugas yang sedang aktif login
  */
 async function getCurrentPetugasName() {
-  try {
-    const data = await chrome.storage.local.get(["enco_user_session"]);
-    return data.enco_user_session?.nama_user || "Petugas";
-  } catch (_) {
-    return "Petugas";
-  }
+  const ctx = await getAuthSessionContext();
+  return ctx.petugas;
 }
 
 /**
- * Jadwalkan sinkronisasi sesi ke Cloudflare R2 secara debounced
+ * Jadwalkan sinkronisasi sesi ke Cloud R2 secara debounced
  */
 function scheduleCloudR2Sync(menu, sessionObj) {
   if (!sessionObj || !sessionObj.id) return;
@@ -50,19 +77,43 @@ function scheduleCloudR2Sync(menu, sessionObj) {
   syncTimeoutMap.set(syncKey, setTimeout(async () => {
     syncTimeoutMap.delete(syncKey);
     try {
-      const petugas = await getCurrentPetugasName();
-      await fetch(`${CKG_API_BASE}/api/enco/sessions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          petugas,
-          menu,
-          session: sessionObj
-        })
-      });
-      console.log(`[historyService] Sesi ${sessionObj.id} berhasil disinkronkan ke Cloud R2 (${petugas})`);
+      const ctx = await getAuthSessionContext();
+      if (ctx.mode === "enco_web" && ctx.token) {
+        await fetch(`${ENCO_WEB_API_BASE}/api/saas/sessions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${ctx.token}`
+          },
+          body: JSON.stringify({
+            id: sessionObj.id,
+            menu,
+            fileName: sessionObj.fileName || "",
+            category: sessionObj.category || "UMUM",
+            total: Number(sessionObj.total) || 0,
+            berhasil: Number(sessionObj.berhasil) || 0,
+            gagal: Number(sessionObj.gagal) || 0,
+            pernahInput: Number(sessionObj.pernahInput) || 0,
+            status: sessionObj.status || "running",
+            data: Array.isArray(sessionObj.data) ? sessionObj.data : [],
+            timestamp: Number(sessionObj.timestamp) || Date.now()
+          })
+        });
+        console.log(`[historyService] Sesi ${sessionObj.id} berhasil disinkronkan ke ENCO Web (${ctx.petugas})`);
+      } else if (ctx.mode === "ckgbankot") {
+        await fetch(`${CKG_API_BASE}/api/enco/sessions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            petugas: ctx.petugas,
+            menu,
+            session: sessionObj
+          })
+        });
+        console.log(`[historyService] Sesi ${sessionObj.id} berhasil disinkronkan ke Cloud R2 (${ctx.petugas})`);
+      }
     } catch (err) {
-      console.warn("[historyService] Gagal sync sesi ke Cloud R2:", err);
+      console.warn("[historyService] Gagal sync sesi ke Cloud:", err);
     }
   }, 2500));
 }
@@ -72,8 +123,9 @@ function scheduleCloudR2Sync(menu, sessionObj) {
  */
 async function syncSessionDeleteToCloud(menu, sessionId) {
   try {
-    const petugas = await getCurrentPetugasName();
-    await fetch(`${CKG_API_BASE}/api/enco/sessions?id=${encodeURIComponent(sessionId)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`, {
+    const ctx = await getAuthSessionContext();
+    if (ctx.mode !== "ckgbankot") return;
+    await fetch(`${CKG_API_BASE}/api/enco/sessions?id=${encodeURIComponent(sessionId)}&petugas=${encodeURIComponent(ctx.petugas)}&menu=${encodeURIComponent(menu)}`, {
       method: "DELETE"
     });
   } catch (err) {
@@ -101,27 +153,34 @@ export async function syncCloudR2History(menu = "pendaftaran", force = false) {
     isCloudFetching = true;
     lastCloudFetchTimes.set(menu, now);
 
-    const storageKey = await getAccountStorageKey();
-    const petugas = await getCurrentPetugasName();
-    if (!petugas || petugas === "Petugas") return;
+    const ctx = await getAuthSessionContext();
+    const { storageKey, petugas, mode, token } = ctx;
+    if (mode === "none" || !petugas || petugas === "Petugas") return;
 
     // Bersihkan legacy storage lokal yang usang agar tidak membingungkan
     chrome.storage.local.remove([STORAGE_KEY]).catch(() => { });
 
-    const res = await fetch(`${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`);
+    const listUrl = mode === "enco_web"
+      ? `${ENCO_WEB_API_BASE}/api/saas/sessions?menu=${encodeURIComponent(menu)}`
+      : `${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`;
+    const listOpts = mode === "enco_web" ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+    const res = await fetch(listUrl, listOpts);
     const data = await res.json();
 
     if (data.success && Array.isArray(data.data)) {
       const localData = await chrome.storage.local.get(storageKey);
       const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
 
-      // Gantikan seluruh daftar sesi menu ini dengan snapshot resmi dari ckgbankot Cloud R2
-      allHist[menu] = data.data;
+      // Gantikan seluruh daftar sesi menu ini dengan snapshot resmi dari server aktif
+      allHist[menu] = data.data.map(normalizeCloudSessionRow);
 
       // Ambil detail lengkap data pasien untuk sesi aktif / pertama jika diperlukan
-      if (data.data.length > 0 && (!data.data[0].data || data.data[0].data.length === 0) && data.data[0].id) {
+      if (allHist[menu].length > 0 && (!allHist[menu][0].data || allHist[menu][0].data.length === 0) && allHist[menu][0].id) {
         try {
-          const detailRes = await fetch(`${CKG_API_BASE}/api/enco/sessions/detail?id=${encodeURIComponent(data.data[0].id)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`);
+          const detailUrl = mode === "enco_web"
+            ? `${ENCO_WEB_API_BASE}/api/saas/sessions/detail?id=${encodeURIComponent(allHist[menu][0].id)}`
+            : `${CKG_API_BASE}/api/enco/sessions/detail?id=${encodeURIComponent(allHist[menu][0].id)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`;
+          const detailRes = await fetch(detailUrl, listOpts);
           const detailData = await detailRes.json();
           if (detailData.success && detailData.session?.data && detailData.session.data.length > 0) {
             allHist[menu][0].data = detailData.session.data;
@@ -163,8 +222,8 @@ export function formatLogDate(timestamp = Date.now()) {
 
 export async function getHistoryEntryDetail(menu, logId) {
   if (!logId) return null;
-  const storageKey = await getAccountStorageKey();
-  const petugas = await getCurrentPetugasName();
+  const ctx = await getAuthSessionContext();
+  const { storageKey, petugas, mode, token } = ctx;
   const localData = await chrome.storage.local.get(storageKey);
   const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
   const list = Array.isArray(allHist[menu]) ? allHist[menu] : [];
@@ -174,18 +233,20 @@ export async function getHistoryEntryDetail(menu, logId) {
     return entry;
   }
 
-  if (petugas && petugas !== "Petugas") {
+  if (mode !== "none" && petugas && petugas !== "Petugas") {
     try {
-      const detailRes = await fetch(
-        `${CKG_API_BASE}/api/enco/sessions/detail?id=${encodeURIComponent(logId)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`
-      );
+      const detailUrl = mode === "enco_web"
+        ? `${ENCO_WEB_API_BASE}/api/saas/sessions/detail?id=${encodeURIComponent(logId)}`
+        : `${CKG_API_BASE}/api/enco/sessions/detail?id=${encodeURIComponent(logId)}&petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`;
+      const detailOpts = mode === "enco_web" ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+      const detailRes = await fetch(detailUrl, detailOpts);
       const detailData = await detailRes.json();
       if (detailData.success && Array.isArray(detailData.session?.data) && detailData.session.data.length > 0) {
         if (entry) {
           entry = { ...entry, data: detailData.session.data };
           allHist[menu] = list.map(l => (l.id === logId ? entry : l));
         } else {
-          entry = detailData.session;
+          entry = normalizeCloudSessionRow(detailData.session);
           allHist[menu] = [entry, ...list];
         }
         await chrome.storage.local.set({ [storageKey]: allHist });
@@ -200,27 +261,32 @@ export async function getHistoryEntryDetail(menu, logId) {
 
 /**
  * Mengambil seluruh riwayat untuk menu tertentu ("pendaftaran" | "pasien" | "pelayanan")
- * Bridging langsung dengan Cloud R2 ckgbankot sebagai sumber kebenaran utama
+ * Bridging langsung dengan Cloud R2 ckgbankot atau ENCO Web sesuai gerbang login
  */
 export async function getHistory(menu) {
   try {
-    const storageKey = await getAccountStorageKey();
-    const petugas = await getCurrentPetugasName();
+    const ctx = await getAuthSessionContext();
+    const { storageKey, petugas, mode, token } = ctx;
 
     // Hapus penyimpanan legacy lama agar riwayat lokal usang hilang sepenuhnya
     chrome.storage.local.remove([STORAGE_KEY]).catch(() => { });
 
-    // Bridging online ke ckgbankot Cloud R2
-    if (petugas && petugas !== "Petugas") {
+    // Bridging online ke server aktif
+    if (mode !== "none" && petugas && petugas !== "Petugas") {
       try {
-        const res = await fetch(`${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`);
+        const listUrl = mode === "enco_web"
+          ? `${ENCO_WEB_API_BASE}/api/saas/sessions?menu=${encodeURIComponent(menu)}`
+          : `${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`;
+        const listOpts = mode === "enco_web" ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+        const res = await fetch(listUrl, listOpts);
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
           const localData = await chrome.storage.local.get(storageKey);
           const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
           const prevList = Array.isArray(allHist[menu]) ? allHist[menu] : [];
           const prevMap = new Map(prevList.map(item => [item.id, item]));
-          allHist[menu] = data.data.map(item => {
+          allHist[menu] = data.data.map(raw => {
+            const item = normalizeCloudSessionRow(raw);
             if ((!Array.isArray(item.data) || item.data.length === 0) && prevMap.get(item.id)?.data?.length) {
               return { ...item, data: prevMap.get(item.id).data };
             }
@@ -496,7 +562,7 @@ function notifyChange(menu, list) {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local") {
     // Jika sesi login petugas berganti, muat riwayat akun baru dari storage lokal
-    if (changes["enco_user_session"]) {
+    if (changes["enco_user_session"] || changes["enco_web_session"]) {
       for (const menu of ["pendaftaran", "pasien", "pelayanan"]) {
         getHistory(menu).then(list => notifyChange(menu, list)).catch(() => { });
       }

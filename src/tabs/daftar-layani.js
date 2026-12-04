@@ -86,7 +86,7 @@ export function initDaftarLayani() {
           <button id="dl-btn-pick-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.05; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
             📁 Pilih Excel
           </button>
-          <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle" type="button" style="flex: 1.15; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+          <button id="dl-btn-fetch-bankot" class="btn dl-btn-subtle ckg-only-feature" type="button" style="flex: 1.15; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important;">
             ☁ CKG Bankot
           </button>
           <button id="dl-btn-history" class="btn dl-btn-subtle" type="button" style="flex: 0.7; min-width: 0; font-size: 10.5px; padding: 7px 6px; white-space: nowrap; text-transform: none; letter-spacing: 0;">

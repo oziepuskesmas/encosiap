@@ -383,7 +383,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
   const btnCloudCkgBankot = document.createElement("button");
   btnCloudCkgBankot.type = "button";
-  btnCloudCkgBankot.className = "btn btn--secondary pendaftaran-fab__btn";
+  btnCloudCkgBankot.className = "btn btn--secondary pendaftaran-fab__btn ckg-only-feature";
   btnCloudCkgBankot.style.borderColor = "#0284c7";
   btnCloudCkgBankot.style.color = "#38bdf8";
   btnCloudCkgBankot.title = "Ambil Antrean Pasien dari Portal Cloud CKG Bankot";
@@ -615,7 +615,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           </button>
 
           <!-- 3. Antrean Cloud CKG Bankot -->
-          <button id="btn-instan-cloud-ckgbankot" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--cloud" type="button" style="border: 1.5px solid #0284c7; background: rgba(2, 132, 199, 0.12); grid-column: 1 / -1;">
+          <button id="btn-instan-cloud-ckgbankot" class="pelayanan-mode-card pelayanan-mode-card--compact pelayanan-mode-card--cloud ckg-only-feature" type="button" style="border: 1.5px solid #0284c7; background: rgba(2, 132, 199, 0.12); grid-column: 1 / -1;">
             <div class="pelayanan-mode-card__top">
               <div class="pelayanan-mode-card__icon-wrap" style="color: #38bdf8;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

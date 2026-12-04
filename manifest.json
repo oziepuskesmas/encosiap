@@ -28,6 +28,7 @@
    "description": "ENCO - Aplikasi Entry CKG Otomatis yang dibuat oleh Mochamad Fauzie, S.Gz",
    "host_permissions": [
       "https://ckgbankot.web.id/*",
+      "https://enco.web.id/*",
       "https://sehatindonesiaku.kemkes.go.id/*",
       "https://form.kemkes.go.id/*",
       "https://1.1.1.1/*",

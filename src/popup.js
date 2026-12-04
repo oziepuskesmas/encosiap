@@ -31,6 +31,12 @@ import {
   logoutEnco,
   verifyPuskesmasGate
 } from "./services/encoSyncService.js";
+import {
+  loginEncoWeb,
+  getLoggedEncoWebSession,
+  refreshEncoWebEntitlement,
+  logoutEncoWeb
+} from "./services/encoWebService.js";
 import { installEncoDialogs, encoConfirm, encoPrompt, encoPasswordPrompt } from "./utils/dialog.js";
 
 async function initPopup() {
@@ -63,6 +69,7 @@ async function initPopup() {
   const btnRecheckUpdate = document.getElementById("btn-recheck-update");
   const portalScreen = document.getElementById("enco-portal-screen");
   const loginScreen = document.getElementById("enco-login-screen");
+  const webLoginScreen = document.getElementById("enco-web-login-screen");
   let isUiSessionUnlocked = false;
 
   function compareSemver(a, b) {
@@ -80,7 +87,13 @@ async function initPopup() {
 
   async function checkGithubMandatoryUpdate() {
     if (!updateScreen) return true;
-    const localVer = chrome.runtime.getManifest()?.version || "1.0.0";
+    const manifest = chrome.runtime.getManifest();
+    // Jika terpasang dari Chrome Web Store, update dikelola otomatis oleh browser
+    if (manifest?.update_url && manifest.update_url.includes("clients2.google.com")) {
+      updateScreen.style.display = "none";
+      return true;
+    }
+    const localVer = manifest?.version || "1.0.0";
     if (mainScreen) { mainScreen.hidden = true; mainScreen.style.display = "none"; }
     if (portalScreen) portalScreen.style.display = "none";
     if (loginScreen) loginScreen.style.display = "none";
@@ -172,16 +185,166 @@ async function initPopup() {
     if (portalScreen) portalScreen.style.display = "flex";
   });
 
+  const btnPortalEncoWeb = document.getElementById("btn-portal-enco-web");
+  const btnWebLoginBack = document.getElementById("btn-web-login-back");
+  const webLoginForm = document.getElementById("enco-web-login-form");
+  const webEmailEl = document.getElementById("enco-web-email");
+  const webPassEl = document.getElementById("enco-web-pass");
+  const btnToggleWebPass = document.getElementById("btn-toggle-web-pass");
+  const webRememberEl = document.getElementById("enco-web-remember");
+  const webAlertEl = document.getElementById("enco-web-alert");
+  const webSubmitBtn = document.getElementById("btn-enco-web-submit");
+
+  btnToggleWebPass?.addEventListener("click", () => {
+    if (!webPassEl) return;
+    const isPass = webPassEl.type === "password";
+    webPassEl.type = isPass ? "text" : "password";
+    btnToggleWebPass.textContent = isPass ? "🙈" : "👁";
+  });
+
+  btnPortalEncoWeb?.addEventListener("click", async () => {
+    if (webLoginScreen) webLoginScreen.style.display = "flex";
+    if (webAlertEl) webAlertEl.style.display = "none";
+    try {
+      const saved = await chrome.storage.local.get(["enco_web_remember_email", "enco_web_remember_pass"]);
+      if (saved.enco_web_remember_email && webEmailEl) {
+        webEmailEl.value = saved.enco_web_remember_email;
+      }
+      if (saved.enco_web_remember_pass && webPassEl) {
+        webPassEl.value = saved.enco_web_remember_pass;
+      }
+      if ((saved.enco_web_remember_email || saved.enco_web_remember_pass) && webRememberEl) {
+        webRememberEl.checked = true;
+      }
+    } catch (_) {}
+  });
+
+  btnWebLoginBack?.addEventListener("click", () => {
+    if (webLoginScreen) webLoginScreen.style.display = "none";
+  });
+
+  webLoginForm?.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (webAlertEl) webAlertEl.style.display = "none";
+    const email = webEmailEl?.value.trim() || "";
+    const pass = webPassEl?.value || "";
+    if (webSubmitBtn) {
+      webSubmitBtn.disabled = true;
+      webSubmitBtn.textContent = "Memverifikasi...";
+    }
+    const res = await loginEncoWeb(email, pass);
+    if (webSubmitBtn) {
+      webSubmitBtn.disabled = false;
+      webSubmitBtn.textContent = "Masuk Sekarang";
+    }
+    if (!res.success) {
+      if (webAlertEl) {
+        const rawErr = res.error || "Login gagal.";
+        webAlertEl.innerHTML = rawErr
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/\b(EXPIRED)\b/g, '<span style="color: #ef4444; font-weight: 800;">$1</span>');
+        webAlertEl.style.display = "block";
+      }
+      return;
+    }
+    try {
+      if (webRememberEl?.checked) {
+        await chrome.storage.local.set({
+          enco_web_remember_email: email,
+          enco_web_remember_pass: pass
+        });
+      } else {
+        await chrome.storage.local.remove(["enco_web_remember_email", "enco_web_remember_pass"]);
+      }
+    } catch (_) {}
+    isUiSessionUnlocked = true;
+    await checkEncoAuth();
+  });
+
+  function formatMasaAktifText(entitlement) {
+    if (!entitlement) return "⏳ Masa Aktif: Memuat...";
+    if (entitlement.expiresAt === null || entitlement.expiresAt === undefined) {
+      return "⏳ Masa Aktif: Selamanya (∞)";
+    }
+    const expMs = new Date(entitlement.expiresAt).getTime();
+    if (!Number.isFinite(expMs)) return "⏳ Masa Aktif: Aktif";
+    const diffDays = Math.max(0, Math.ceil((expMs - Date.now()) / 86400000));
+    return `⏳ Masa Aktif: Sisa ${diffDays} hari`;
+  }
+
+  let encoWebWatchTimer = null;
+  let encoWebCheckInFlight = false;
+
+  function stopEncoWebLiveWatch() {
+    if (encoWebWatchTimer) {
+      clearInterval(encoWebWatchTimer);
+      encoWebWatchTimer = null;
+    }
+  }
+
+  async function verifyEncoWebLive() {
+    if (encoWebCheckInFlight) return;
+    if (!isUiSessionUnlocked || !document.body.classList.contains("enco-web-mode")) return;
+    encoWebCheckInFlight = true;
+    try {
+      const status = await refreshEncoWebEntitlement();
+      if (status.unauthorized || (status.ok && !status.canOperate)) {
+        stopEncoWebLiveWatch();
+        await logoutEncoWeb();
+        isUiSessionUnlocked = false;
+        await checkEncoAuth();
+        return;
+      }
+      const officerPuskesmasEl = document.getElementById("enco-active-officer-puskesmas");
+      if (status.ok && status.entitlement && officerPuskesmasEl) {
+        officerPuskesmasEl.textContent = formatMasaAktifText(status.entitlement);
+      }
+      if (status.ok && status.user) {
+        document.body.classList.toggle("enco-non-admin", status.user.role !== "SUPERADMIN");
+        if (officerRoleEl) officerRoleEl.textContent = status.user.role === "SUPERADMIN" ? "SUPERADMIN" : "CLIENT";
+      }
+    } finally {
+      encoWebCheckInFlight = false;
+    }
+  }
+
+  function startEncoWebLiveWatch() {
+    stopEncoWebLiveWatch();
+    encoWebWatchTimer = setInterval(verifyEncoWebLive, 3000);
+  }
+
+  window.addEventListener("focus", verifyEncoWebLive);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") verifyEncoWebLive();
+  });
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === "local" && changes.enco_web_session && !changes.enco_web_session.newValue) {
+      if (document.body.classList.contains("enco-web-mode")) {
+        stopEncoWebLiveWatch();
+        isUiSessionUnlocked = false;
+        checkEncoAuth();
+      }
+    }
+  });
+
   async function checkEncoAuth() {
     const user = await getLoggedEncoUser();
-    if (!isUiSessionUnlocked || !user || !user.nama_user) {
+    const webSession = await getLoggedEncoWebSession();
+    const hasCkg = Boolean(user && user.nama_user);
+    const hasWeb = Boolean(webSession && webSession.token);
+    const officerPuskesmasEl = document.getElementById("enco-active-officer-puskesmas");
+
+    if (!isUiSessionUnlocked || (!hasCkg && !hasWeb)) {
+      stopEncoWebLiveWatch();
+      document.body.classList.remove("enco-web-mode", "enco-non-admin");
       if (mainScreen) {
         mainScreen.hidden = true;
         mainScreen.style.display = "none";
       }
-      if (loginScreen) {
-        loginScreen.style.display = "none";
-      }
+      if (loginScreen) loginScreen.style.display = "none";
+      if (webLoginScreen) webLoginScreen.style.display = "none";
       if (portalScreen) {
         portalScreen.style.display = "flex";
       } else if (loginScreen) {
@@ -189,30 +352,38 @@ async function initPopup() {
         initEncoLoginForm();
       }
       return false;
-    } else {
-      if (portalScreen) {
-        portalScreen.style.display = "none";
-      }
-      if (loginScreen) {
-        loginScreen.style.display = "none";
-      }
-      if (mainScreen) {
-        mainScreen.hidden = false;
-        mainScreen.style.display = "block";
-      }
-      if (officerNameEl) {
-        officerNameEl.textContent = user.nama_user;
-      }
-      if (officerRoleEl) {
-        officerRoleEl.textContent = user.role || "Petugas";
-      }
-      return true;
     }
+
+    if (portalScreen) portalScreen.style.display = "none";
+    if (loginScreen) loginScreen.style.display = "none";
+    if (webLoginScreen) webLoginScreen.style.display = "none";
+    if (mainScreen) {
+      mainScreen.hidden = false;
+      mainScreen.style.display = "block";
+    }
+
+    if (hasCkg) {
+      stopEncoWebLiveWatch();
+      document.body.classList.remove("enco-web-mode", "enco-non-admin");
+      if (officerNameEl) officerNameEl.textContent = user.nama_user;
+      if (officerRoleEl) officerRoleEl.textContent = user.role || "Petugas";
+      if (officerPuskesmasEl) officerPuskesmasEl.textContent = "🏥 Puskesmas Banjaran Kota";
+    } else if (hasWeb) {
+      document.body.classList.add("enco-web-mode");
+      document.body.classList.toggle("enco-non-admin", webSession.user?.role !== "SUPERADMIN");
+      if (officerNameEl) officerNameEl.textContent = webSession.tenant?.name || webSession.user?.full_name || "ENCO Client";
+      if (officerRoleEl) officerRoleEl.textContent = webSession.user?.role === "SUPERADMIN" ? "SUPERADMIN" : "CLIENT";
+      if (officerPuskesmasEl) officerPuskesmasEl.textContent = formatMasaAktifText(webSession.entitlement);
+      verifyEncoWebLive();
+      startEncoWebLiveWatch();
+    }
+    return true;
   }
 
   logoutBtn?.addEventListener("click", async () => {
     if (await encoConfirm("Apakah Anda yakin ingin keluar dari akun ENCO?", { title: "Keluar Akun", confirmText: "Keluar", danger: true })) {
       await logoutEnco();
+      await logoutEncoWeb({ notifyServer: true });
       location.reload();
     }
   });

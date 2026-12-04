@@ -322,7 +322,7 @@ export async function init() {
 
   // Input API Key
   const fieldAiKey = document.createElement("div");
-  fieldAiKey.className = "field field--text";
+  fieldAiKey.className = "field field--text superadmin-only-feature";
   fieldAiKey.style.marginTop = "6px";
 
   const lblAiKey = document.createElement("label");
@@ -342,7 +342,7 @@ export async function init() {
 
   // Test AI Button & Feedback Hint
   const fieldAiAction = document.createElement("div");
-  fieldAiAction.className = "field field--button";
+  fieldAiAction.className = "field field--button superadmin-only-feature";
   fieldAiAction.style.marginTop = "6px";
 
   const btnAiTest = document.createElement("button");

@@ -78,7 +78,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       <span>Upload Excel</span>
       <input type="file" id="input-pelayanan-excel" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display: none;" />
     </label>
-    <button type="button" class="btn btn--secondary btn-cloud-ckgbankot-pelayanan" style="border: 1px solid #0284c7; color: #38bdf8;" title="Ambil Antrean Pasien dari Cloud CKG Bankot">
+    <button type="button" class="btn btn--secondary btn-cloud-ckgbankot-pelayanan ckg-only-feature" style="border: 1px solid #0284c7; color: #38bdf8;" title="Ambil Antrean Pasien dari Cloud CKG Bankot">
       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 14 12 18 16 14"/><line x1="12" y1="10" x2="12" y2="18"/>
       </svg>

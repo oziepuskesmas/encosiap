@@ -54,10 +54,34 @@ import {
 import { warmRemoteConfigCache as m } from "./remoteConfig.js";
 import {
   updateQueueStatusToCkgbankot,
-  syncPatientToCkgbankot,
+  syncPatientToCkgbankot as _syncPatientCkg,
   flushPendingPatientSync,
-  syncLogToCkgbankot
+  syncLogToCkgbankot as _syncLogCkg,
+  getLoggedEncoUser
 } from "./services/encoSyncService.js";
+import {
+  getLoggedEncoWebSession,
+  syncEntryToEncoWeb,
+  syncSessionToEncoWeb
+} from "./services/encoWebService.js";
+
+async function syncPatientToCkgbankot(patientObj) {
+  const ckgUser = await getLoggedEncoUser();
+  if (!ckgUser?.nama_user) {
+    const webSession = await getLoggedEncoWebSession();
+    if (webSession?.token) return syncEntryToEncoWeb(patientObj);
+  }
+  return _syncPatientCkg(patientObj);
+}
+
+async function syncLogToCkgbankot(logObj) {
+  const ckgUser = await getLoggedEncoUser();
+  if (!ckgUser?.nama_user) {
+    const webSession = await getLoggedEncoWebSession();
+    if (webSession?.token) return syncSessionToEncoWeb(logObj);
+  }
+  return _syncLogCkg(logObj);
+}
 import {
   getSession as p,
   authedFetch as A,
