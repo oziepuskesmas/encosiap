@@ -5,7 +5,6 @@
  * Targets monitored:
  * 1. Google (8.8.8.8)
  * 2. Sehat Indonesiaku (35.219.38.230)
- * 3. Cloudflare (1.1.1.1)
  */
 
 export const PING_TARGETS = [
@@ -24,14 +23,6 @@ export const PING_TARGETS = [
     url: "https://sehatindonesiaku.kemkes.go.id/favicon.ico",
     cardElId: "ping-target-kemkes",
     latencyElId: "ping-latency-kemkes"
-  },
-  {
-    id: "cloudflare",
-    name: "Cloudflare",
-    ip: "1.1.1.1",
-    url: "https://1.1.1.1/cdn-cgi/trace",
-    cardElId: "ping-target-cloudflare",
-    latencyElId: "ping-latency-cloudflare"
   }
 ];
 
