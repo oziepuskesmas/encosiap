@@ -4,7 +4,7 @@ import { ButtonField } from "../components/ButtonField.js";
 import { isFieldVisible, buildFieldRules } from "../fieldConfig.js";
 import { getFieldConfig } from "../remoteConfig.js";
 import { getUserData, getPendaftaranRecordByNik } from "../auth.js";
-import { recordToFieldValues, getDynamicDemographicRules, generateNormalFieldValues } from "../pelayananFormHelper.js";
+import { recordToFieldValues, getDynamicDemographicRules, generateNormalFieldValues, tagFieldRulesWithExcelSource } from "../pelayananFormHelper.js";
 import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
 import { downloadTemplateFile } from "../services/templateService.js";
 import { getLocalTodayIso } from "../services/dateUtils.js";
@@ -19,6 +19,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
   let isPrefilling = false;
   let fetchedItems = [];
   let excelPatients = [];
+  let excelPopulatedFields = new Set();
+  let excelExtraCols = [];
+  let excelActivePatient = null;
   let pelayananMode = null; // 'system' | 'excel' | null
   let noticeBanner = null;
   let promoPlaceholder = null;
@@ -564,6 +567,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       if (matched.nik) patientState.nik = matched.nik;
       if (matched.nama) nameDisplay.textContent = matched.nama;
       const valuesMap = await recordToFieldValues(matched);
+      excelPopulatedFields = new Set(Object.keys(valuesMap).filter(k => Boolean(valuesMap[k])));
+      excelExtraCols = Array.isArray(matched._extraExcelCols) ? matched._extraExcelCols : [];
+      excelActivePatient = matched;
       isPrefilling = true;
 
       for (const field of remoteFields) {
@@ -652,15 +658,35 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
           kreatininurin: "kreatinin_urin", konsentrasikreatininurin: "kreatinin_urin"
         };
 
+        const NON_QUESTION_EXCEL_COLS = new Set([
+          "no", "nomor", "nik", "nonik", "nikpasien", "noktp", "nomoridentitas",
+          "nama", "name", "namalengkap", "namapasien", "namasiswa",
+          "sekolah", "namasekolah", "kelas", "tingkat", "kategori", "category",
+          "tanggallahir", "tgllahir", "tanggal", "lahir", "dob", "dateofbirth",
+          "jeniskelamin", "gender", "kelamin", "jk", "jenis",
+          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "provinsi", "province", "kabkota", "kota", "kabupaten", "kab", "city", "kab_kota",
+          "kecamatan", "district", "kec", "kelurahan", "desa", "subdistrict", "kel", "desaataukelurahan",
+          "alamat", "detailalamat", "detaildomisili", "address", "domisili", "jalan",
+          "pekerjaan", "job", "tanggalentry", "tanggalskrining", "tglentry"
+        ]);
+
         const parsedRaw = rawRows.map(row => {
           const cleanRow = {};
+          const extraCols = [];
           for (const [k, v] of Object.entries(row)) {
-            cleanRow[k.toLowerCase().replace(/[^a-z0-9]/g, "")] = v;
+            const cleanKey = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+            cleanRow[cleanKey] = v;
+            const rawVal = String(v ?? "").trim();
+            if (rawVal && rawVal !== "-" && !colMap[cleanKey] && !NON_QUESTION_EXCEL_COLS.has(cleanKey)) {
+              extraCols.push({ header: k.trim(), value: rawVal });
+            }
           }
           const item = {};
           for (const [rawK, stdK] of Object.entries(colMap)) {
             if (cleanRow[rawK] !== undefined && cleanRow[rawK] !== "") item[stdK] = cleanRow[rawK];
           }
+          if (extraCols.length) item._extraExcelCols = extraCols;
           item.nama = sanitizeName(item.nama || cleanRow.nama || cleanRow.name || cleanRow.namalengkap || cleanRow.namapasien || "");
           item.nik = sanitizeNik(item.nik || cleanRow.nik || cleanRow.nonik || cleanRow.noktp || cleanRow.nomoridentitas || "");
           return item;
@@ -1045,11 +1071,35 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
   function generateFieldRules() {
     const coValue = Math.floor(Math.random() * 10) + 8;
+    const isSystemMode = pelayananMode === "system";
+    const explicitFields = isSystemMode ? new Set() : excelPopulatedFields;
+    const baseRules = tagFieldRulesWithExcelSource(
+      buildFieldRules(fieldValues, patientState, remoteFields),
+      explicitFields,
+      remoteFields
+    );
+    const randomRules = generateRandomMeasurements().map(r => ({ ...r, fromExcel: false }));
+    const demoPatient = isSystemMode
+      ? { ...patientState, _noExcel: true }
+      : { ...patientState, ...(excelActivePatient || {}) };
+    const demoRules = getDynamicDemographicRules(demoPatient);
+    const extraRules = (!isSystemMode && Array.isArray(excelExtraCols))
+      ? excelExtraCols.map(c => ({
+          keyword: c.header,
+          type: "auto",
+          label: c.value,
+          labels: [c.value],
+          value: c.value,
+          fromExcel: true
+        }))
+      : [];
+
     return [
-      ...buildFieldRules(fieldValues, patientState, remoteFields),
-      ...generateRandomMeasurements(),
-      ...getDynamicDemographicRules(patientState),
-      { keyword: "Kadar CO Pernapasan", type: "input", value: String(coValue) }
+      ...baseRules,
+      ...randomRules,
+      ...demoRules,
+      ...extraRules,
+      { keyword: "Kadar CO Pernapasan", type: "input", value: String(coValue), fromExcel: false }
     ];
   }
 
@@ -1089,6 +1139,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       if (matched.jenis_kelamin) patientState.jenisKelamin = matched.jenis_kelamin;
       if (matched.nik && !patientState.nik) patientState.nik = matched.nik;
       const valuesMap = await recordToFieldValues(matched);
+      excelPopulatedFields = new Set(Object.keys(valuesMap).filter(k => Boolean(valuesMap[k])));
+      excelExtraCols = Array.isArray(matched._extraExcelCols) ? matched._extraExcelCols : [];
+      excelActivePatient = matched;
       isPrefilling = true;
 
       for (const field of remoteFields) {
@@ -1358,6 +1411,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
       if (pelayananMode === "system") {
         // ── Mode Sistem: isi form dengan nilai normal acak dari sistem ──
+        excelPopulatedFields = new Set();
+        excelExtraCols = [];
+        excelActivePatient = null;
         const normalValues = generateNormalFieldValues(patientState);
         isPrefilling = true;
         for (const field of remoteFields) {
@@ -1515,6 +1571,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       progressList.hidden = true;
       progressItemsMap.clear();
       fetchedItems = [];
+      excelPopulatedFields = new Set();
+      excelExtraCols = [];
+      excelActivePatient = null;
 
       promoPlaceholder.hidden = false;
       btnFetch.hidden = false;

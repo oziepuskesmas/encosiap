@@ -1,6 +1,6 @@
 import * as SurveyImport from "./lib/survey.core.min.js";
 import { postWithAuthRetry } from "./pendaftaranApi.js";
-import { recordToFieldRules } from "./pelayananFormHelper.js";
+import { recordToFieldRules, isExcelRuleMatchingNakesItem } from "./pelayananFormHelper.js";
 import { getLocalTodayIso, getLocalDateOffsetIso } from "./services/dateUtils.js";
 
 export const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
@@ -322,7 +322,14 @@ function findChoiceByCandidates(choices, candidates) {
  * Evaluasi form_json secara headless via Survey.Model (termasuk kondisi visibleIf)
  * dan petakan fieldRules ENCO ke format form_result { questionName: answerCode }.
  */
-export function mapFieldRulesToFormResult(formJson, existingResult = null, fieldRules = []) {
+export function mapFieldRulesToFormResult(formJson, existingResult = null, fieldRules = [], options = {}) {
+  const {
+    isNakes = false,
+    skipSkriningWithoutExcel = true,
+    formTitle = "",
+    layananName = ""
+  } = options || {};
+
   const SurveyLib =
     (globalThis.Survey?.Model ? globalThis.Survey : null) ||
     (SurveyImport?.Model ? SurveyImport : null) ||
@@ -340,6 +347,10 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
     (a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0)
   );
   const processed = new Set();
+  const isSkriningForm = normText(`${formTitle} ${layananName}`).includes("skrining");
+  const skippedSkriningQuestions = [];
+  let filledNonSkriningCount = 0;
+  let filledFromExcelCount = 0;
 
   for (let pass = 0; pass < 15; pass++) {
     let changed = false;
@@ -357,15 +368,29 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 
       const qType = typeof q.getType === "function" ? q.getType() : q.type;
       const normTitle = normText(q.title || q.name || "");
+      const isSkriningQuestion = normTitle.includes("skrining");
 
-      let matchedRule = sortedRules.find(r => normTitle.includes(normText(r.keyword)));
-      if (matchedRule) {
-        if (matchedRule.type === "radio" && qType !== "radiogroup" && qType !== "checkbox") {
-          matchedRule = null;
-        } else if (matchedRule.type === "dropdown" && qType !== "dropdown") {
-          matchedRule = null;
-        } else if (matchedRule.type === "input" && qType !== "text" && qType !== "comment") {
-          matchedRule = null;
+      const compatibleRules = sortedRules.filter(r => {
+        if (!r?.keyword || !normTitle.includes(normText(r.keyword))) return false;
+        if (r.type === "auto") return true;
+        if (r.type === "radio" && qType !== "radiogroup" && qType !== "checkbox") return false;
+        if (r.type === "dropdown" && qType !== "dropdown") return false;
+        if (r.type === "input" && qType !== "text" && qType !== "comment") return false;
+        return true;
+      });
+
+      let matchedRule = compatibleRules.find(r => r.fromExcel === true) || compatibleRules[0] || null;
+
+      // Khusus Pelayanan oleh Nakes: pertanyaan bertuliskan "skrining" (di semua usia)
+      // dilewati kecuali memang ada jawaban dari Excel (fromExcel === true).
+      if (isNakes && skipSkriningWithoutExcel && isSkriningQuestion) {
+        if (!matchedRule || matchedRule.fromExcel !== true) {
+          skippedSkriningQuestions.push({
+            name: q.name,
+            title: q.title || q.name,
+            isRequired: !!q.isRequired
+          });
+          continue;
         }
       }
 
@@ -380,17 +405,24 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
         }
         if (chosen) {
           q.value = chosen.value;
+          if (matchedRule?.fromExcel) filledFromExcelCount++;
+          else filledNonSkriningCount++;
         }
       } else if (qType === "dropdown") {
         let chosen = null;
-        if (matchedRule?.label) {
-          chosen = findChoiceByCandidates(q.choices, [matchedRule.label]);
+        const dropCand = matchedRule
+          ? (Array.isArray(matchedRule.labels) ? matchedRule.labels : [matchedRule.label]).filter(Boolean)
+          : [];
+        if (dropCand.length) {
+          chosen = findChoiceByCandidates(q.choices, dropCand);
         }
         if (!chosen && q.isRequired && Array.isArray(q.choices) && q.choices.length > 0) {
           chosen = findChoiceByCandidates(q.choices, RADIO_AUTO_FALLBACK) || q.choices[0];
         }
         if (chosen) {
           q.value = chosen.value;
+          if (matchedRule?.fromExcel) filledFromExcelCount++;
+          else filledNonSkriningCount++;
         }
       } else if (qType === "checkbox") {
         const candidates = matchedRule
@@ -399,6 +431,8 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
         const chosen = findChoiceByCandidates(q.choices, candidates);
         if (chosen) {
           q.value = [chosen.value];
+          if (matchedRule?.fromExcel) filledFromExcelCount++;
+          else filledNonSkriningCount++;
         }
       } else if (qType === "text" || qType === "comment") {
         if (matchedRule && matchedRule.value !== undefined && matchedRule.value !== "") {
@@ -409,6 +443,8 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
           } else {
             q.value = rawStr;
           }
+          if (matchedRule?.fromExcel) filledFromExcelCount++;
+          else filledNonSkriningCount++;
         } else if (
           q.inputType === "number" &&
           (q.isRequired || q.validators?.some?.(v => typeof v.minValue === "number"))
@@ -426,6 +462,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
               q.value = 1;
             }
           }
+          filledNonSkriningCount++;
         }
       }
     }
@@ -433,9 +470,16 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
     if (!changed) break;
   }
 
+  const hasRequiredSkippedSkrining = skippedSkriningQuestions.some(s => s.isRequired);
+
   return {
     formResult: { ...(survey.data || {}) },
-    visibleCount: survey.getAllQuestions(true).length
+    visibleCount: survey.getAllQuestions(true).length,
+    isSkriningForm,
+    skippedSkriningQuestions,
+    hasRequiredSkippedSkrining,
+    filledNonSkriningCount,
+    filledFromExcelCount
   };
 }
 
@@ -509,7 +553,7 @@ export function collectFormsFromDetail(detailData) {
   const seen = new Set();
   const items = [];
 
-  const pushItem = (item, layananCode = "") => {
+  const pushItem = (item, layananCode = "", source = "mandiri", layananName = "") => {
     const link = item?.pemeriksaan_link || item?.form_link || "";
     const code = item?.pemeriksaan_code || item?.form_code || "";
     const dedupKey = link || code;
@@ -518,6 +562,8 @@ export function collectFormsFromDetail(detailData) {
     items.push({
       code,
       layananCode: item?.layanan_code || layananCode || "",
+      layananName: layananName || item?.layanan_name || "",
+      source,
       name: item?.pemeriksaan_name || item?.form_name || code,
       link,
       isSubmitted: !!item?.is_submit_form,
@@ -526,12 +572,13 @@ export function collectFormsFromDetail(detailData) {
   };
 
   for (const f of detailData?.screening_forms || []) {
-    pushItem(f);
+    pushItem(f, "", "mandiri", "");
   }
   for (const layanan of detailData?.screening_layanan || []) {
     const lCode = layanan?.layanan_code || "";
+    const lName = layanan?.layanan_name || layanan?.name || "";
     for (const p of layanan?.list_pemeriksaan || []) {
-      pushItem(p, lCode);
+      pushItem(p, lCode, "nakes", lName);
     }
   }
   return items;
@@ -643,6 +690,8 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   const failedForms = [];
   const dryRunForms = [];
 
+  const hasExtraExcelCols = (fieldRules || []).some(r => r?.fromExcel === true && r?.type === "auto");
+
   for (let i = 0; i < pendingForms.length; i++) {
     const item = pendingForms[i];
     if (typeof onProgress === "function") {
@@ -650,6 +699,9 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         onProgress(i, pendingForms.length, item.name);
       } catch (_) {}
     }
+
+    const isNakesItem = item.source === "nakes";
+    const isTitleSkrining = normText(`${item.name} ${item.layananName || ""}`).includes("skrining");
 
     // Jika item termasuk daftar skip
     if (skipSet.has(normText(item.name)) && item.layananCode && item.code) {
@@ -663,6 +715,35 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
       continue;
     }
 
+    // Khusus Pelayanan oleh Nakes: jika judul layanan/pemeriksaan mengandung "skrining"
+    // dan tidak ada kolom Excel yang mengisi layanan tersebut, lewati langsung (skip-form).
+    if (
+      isNakesItem &&
+      isTitleSkrining &&
+      !hasExtraExcelCols &&
+      !isExcelRuleMatchingNakesItem(item.name, item.layananName, fieldRules) &&
+      item.layananCode &&
+      item.code
+    ) {
+      console.log(`[pelayananApi] [Nakes] Lewati item skrining (tidak ada jawaban di Excel): ${item.name}`);
+      if (!dryRun) {
+        await postSsiWithRetry(tabId, SKIP_FORM_URL, {
+          reg_id: regId,
+          layanan_code: item.layananCode,
+          pemeriksaan_code: item.code
+        }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
+      } else {
+        dryRunForms.push({
+          name: item.name,
+          skippedSkrining: true,
+          visibleCount: 0,
+          formResult: {}
+        });
+      }
+      continue;
+    }
+
+    let mappedRes = null;
     try {
       const { pageId, program_code, sub_program_code, ctx, mitra } = parsePemeriksaanLink(item.link);
       const startDate = new Date().toISOString();
@@ -674,17 +755,64 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         throw new Error(formResp?.message || `form_json kosong untuk ${item.name}`);
       }
 
-      const { formResult, visibleCount } = mapFieldRulesToFormResult(
+      mappedRes = mapFieldRulesToFormResult(
         formData.form_json,
         formData.form_result,
-        fieldRules
+        fieldRules,
+        {
+          isNakes: isNakesItem,
+          skipSkriningWithoutExcel: true,
+          formTitle: item.name,
+          layananName: item.layananName
+        }
       );
+
+      const {
+        formResult,
+        visibleCount,
+        isSkriningForm,
+        skippedSkriningQuestions,
+        hasRequiredSkippedSkrining,
+        filledNonSkriningCount,
+        filledFromExcelCount
+      } = mappedRes;
+
+      const shouldSkipNakesForm =
+        isNakesItem &&
+        item.layananCode &&
+        item.code &&
+        (
+          (isSkriningForm && filledFromExcelCount === 0) ||
+          hasRequiredSkippedSkrining ||
+          (skippedSkriningQuestions.length > 0 && filledNonSkriningCount === 0 && filledFromExcelCount === 0)
+        );
+
+      if (shouldSkipNakesForm) {
+        console.log(`[pelayananApi] [Nakes] Lewati & skip-form item skrining "${item.name}" (skipped: ${skippedSkriningQuestions.length}, fromExcel: ${filledFromExcelCount})`);
+        if (!dryRun) {
+          await postSsiWithRetry(tabId, SKIP_FORM_URL, {
+            reg_id: regId,
+            layanan_code: item.layananCode,
+            pemeriksaan_code: item.code
+          }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
+        } else {
+          dryRunForms.push({
+            name: item.name,
+            pageId,
+            skippedSkrining: true,
+            visibleCount,
+            formResult
+          });
+        }
+        continue;
+      }
 
       if (dryRun) {
         dryRunForms.push({
           name: item.name,
           pageId,
           visibleCount,
+          skippedSkriningCount: skippedSkriningQuestions.length,
           formResult
         });
         await sleep(150);
@@ -716,6 +844,21 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
       // Jeda adaptif antar form untuk mencegah rate limit 429 Cloudflare
       await sleep(interFormDelayMs + Math.floor(Math.random() * 250));
     } catch (err) {
+      if (
+        isNakesItem &&
+        mappedRes?.skippedSkriningQuestions?.length > 0 &&
+        item.layananCode &&
+        item.code &&
+        !dryRun
+      ) {
+        console.warn(`[pelayananApi] [Nakes] Submit tertahan pertanyaan skrining pada "${item.name}", melakukan skip-form:`, err.message);
+        await postSsiWithRetry(tabId, SKIP_FORM_URL, {
+          reg_id: regId,
+          layanan_code: item.layananCode,
+          pemeriksaan_code: item.code
+        }).catch(() => {});
+        continue;
+      }
       console.error(`[pelayananApi] Gagal memproses form "${item.name}":`, err);
       failedForms.push({ name: item.name, error: err.message });
     }

@@ -1,4 +1,5 @@
 import { FIELD_CONFIG as e } from "./fieldConfig.js";
+import { isExcelRuleMatchingNakesItem } from "./pelayananFormHelper.js";
 
 const t = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -53,6 +54,7 @@ export class Automation {
     this.lastMainUrl = null;
     this.pelayananFinished = false;
     this.rateLimited = false;
+    this._skippedSkriningTitles = new Set();
   }
 
   pause() {
@@ -418,14 +420,33 @@ export class Automation {
           row?.querySelector(".col-span-2") ||
           row?.firstElementChild;
 
+        let sectionTitle = "";
+        let curParent = row?.parentElement;
+        while (curParent && curParent.id !== "tableLayanan") {
+          const secHeader = curParent.querySelector(":scope > div.font-600") || curParent.querySelector("div.font-600");
+          if (secHeader && !row.contains(secHeader)) {
+            sectionTitle = (secHeader.innerText || "").replace(/\s+/g, " ").trim();
+            break;
+          }
+          curParent = curParent.parentElement;
+        }
+
         const badge = row?.querySelector("span, div[class*='border'], div[class*='rounded'], [class*='badge']");
         const badgeText = (badge?.innerText || "").toLowerCase();
         const rowText = (row?.innerText || "").toLowerCase();
         const combinedText = `${badgeText} ${rowText}`;
-        const isDone = isStatusTextDone(combinedText);
+
+        const chk = row?.querySelector('input[type="checkbox"]');
+        const hasActiveInputBtn = Array.from(row?.querySelectorAll("button") || []).some(b => {
+          const txt = (b.innerText || "").trim().toLowerCase();
+          return (txt.includes("input") || txt === "isi") && !b.disabled && b.offsetParent !== null;
+        });
+
+        const isDone = isStatusTextDone(combinedText) || (chk && !chk.checked) || (!hasActiveInputBtn && rowText.includes("tidak"));
 
         return {
           title: titleEl?.innerText.replace(/\s+/g, " ").trim() ?? `Pelayanan Nakes ${idx + 1}`,
+          sectionTitle,
           index: tableItems.length + idx,
           done: isDone,
           source: "grid"
@@ -690,7 +711,12 @@ export class Automation {
             const badgeText = (badge?.innerText || "").toLowerCase();
             const rowText = (row.innerText || "").toLowerCase();
             const combinedText = `${badgeText} ${rowText}`;
-            if (isStatusTextDone(combinedText)) done++;
+            const chk = row.querySelector('input[type="checkbox"]');
+            const hasActiveInputBtn = Array.from(row.querySelectorAll("button") || []).some(b => {
+              const txt = (b.innerText || "").trim().toLowerCase();
+              return (txt.includes("input") || txt === "isi") && !b.disabled && b.offsetParent !== null;
+            });
+            if (isStatusTextDone(combinedText) || (chk && !chk.checked) || !hasActiveInputBtn) done++;
           }
 
           return { total, done, allDone: total === 0 || done === total };
@@ -698,10 +724,12 @@ export class Automation {
 
         console.log(`[Automation] Verifikasi Nakes: ${nakesVerification.done}/${nakesVerification.total} selesai.`);
 
-        // Jika masih ada baris nakes dengan tombol input aktif yang belum selesai, coba ulangi
+        // Jika masih ada baris nakes dengan tombol input aktif yang belum selesai, coba ulangi (lewati yang sudah di-skip skrining)
         if (!nakesVerification.allDone && !this._stopped) {
           console.warn("[Automation] Masih ada item Nakes yang belum selesai. Menjalankan pass kedua untuk Nakes tersisa...");
-          const updatedNakes = (await this.getItems()).filter(i => i.source === "grid" && !i.done);
+          const updatedNakes = (await this.getItems()).filter(
+            i => i.source === "grid" && !i.done && !this._skippedSkriningTitles.has((i.title || "").toLowerCase())
+          );
           for (const item of updatedNakes) {
             if (this._stopped) break;
             await this._waitResume();
@@ -1177,12 +1205,112 @@ export class Automation {
     if (detected.includes("Tingkat Aktivitas Fisik")) {
       await this._fillTingkatAktivitasFisik();
     } else {
-      await this._fillByLabels(this.fieldRules);
+      await this._fillByLabels(this.fieldRules, { isNakes: false });
     }
   }
 
+  async _uncheckNakesRowOnMainPage(targetTitle) {
+    return n(
+      this.tabId,
+      async titleTarget => {
+        const delay = ms => new Promise(res => setTimeout(res, ms));
+        const clean = s => (s || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const targetClean = clean(titleTarget);
+
+        const candidateRows = Array.from(document.querySelectorAll(
+          "#tableLayanan .grid.grid-cols-5, #tableLayanan .grid-cols-5, .grid.grid-cols-5, #tableLayanan [class*='grid-cols-5']"
+        )).filter(r => !r.closest(".table-pemeriksaan-mandiri") && (r.querySelector(".col-span-2") || r.querySelector("button")));
+
+        const colRows = Array.from(document.querySelectorAll("#tableLayanan .col-span-2, [class*='col-span-2']"))
+          .filter(c => !c.closest(".table-pemeriksaan-mandiri"))
+          .map(c => c.closest(".grid-cols-5") || c.closest(".grid") || c.parentElement)
+          .filter(Boolean);
+
+        const seenGrid = new Set();
+        const rows = [];
+        for (const row of [...candidateRows, ...colRows]) {
+          if (!row || seenGrid.has(row) || row.closest(".table-pemeriksaan-mandiri")) continue;
+          if (row.id === "tableLayanan" || row.classList.contains("space-y-2")) continue;
+          seenGrid.add(row);
+          const titleEl =
+            row?.querySelector(".col-span-2.pl-12.flex.items-center") ||
+            row?.querySelector(".col-span-2") ||
+            row?.firstElementChild;
+          const title = titleEl?.innerText?.trim() || "";
+          rows.push({ row, title, titleClean: clean(title) });
+        }
+
+        let matched = rows.find(r => r.titleClean && r.titleClean === targetClean);
+        if (!matched && targetClean.length > 3) {
+          matched = rows.find(r => r.titleClean.length > 3 && (r.titleClean.startsWith(targetClean) || targetClean.startsWith(r.titleClean)));
+        }
+        if (!matched && targetClean.length > 5) {
+          matched = rows.find(r => r.titleClean.length > 5 && (r.titleClean.includes(targetClean) || targetClean.includes(r.titleClean)));
+        }
+        if (!matched) return "no-row";
+
+        const chk = matched.row.querySelector('input[type="checkbox"]');
+        if (!chk) return "no-checkbox";
+        if (!chk.checked) return "already-unchecked";
+
+        chk.scrollIntoView({ block: "center", behavior: "smooth" });
+        chk.click();
+        console.log("[Automation] [Nakes] Unchecking skrining row:", matched.title);
+
+        const deadline = Date.now() + 2500;
+        while (Date.now() < deadline && document.querySelectorAll(".fixed div.tracking-wide").length < 2) {
+          await delay(150);
+        }
+
+        const popupEls = document.querySelectorAll(".fixed div.tracking-wide");
+        const confirmEl = popupEls[1];
+        if (confirmEl) {
+          const waitSkip = new Promise(resolve => {
+            const origFetch = window.fetch;
+            const to = setTimeout(() => {
+              window.fetch = origFetch;
+              resolve("timeout");
+            }, 8000);
+            window.fetch = async function (...args) {
+              const url = typeof args[0] === "string" ? args[0] : args[0]?.url ?? "";
+              const resp = await origFetch.apply(this, args);
+              if (url.includes("skip-form")) {
+                clearTimeout(to);
+                window.fetch = origFetch;
+                resolve("done");
+              }
+              return resp;
+            };
+          });
+
+          confirmEl.click();
+          await waitSkip;
+          await delay(300);
+
+          const okBtn = Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === "Ok");
+          if (okBtn) {
+            okBtn.click();
+            const okDeadline = Date.now() + 3000;
+            while (Date.now() < okDeadline && Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Ok")) {
+              await delay(100);
+            }
+          }
+          await delay(250);
+        } else {
+          await delay(300);
+        }
+        return "unchecked";
+      },
+      [targetTitle]
+    ).catch(err => {
+      console.warn("[Automation] _uncheckNakesRowOnMainPage warning:", err.message);
+      return "error";
+    });
+  }
+
   async _processItem(item, index) {
-    const { title: l, source: i } = item;
+    const { title: l, source: i, sectionTitle = "" } = item;
+    const isNakes = i === "grid";
     let r = false;
     await this.onProgress(index, "in-progress", l);
 
@@ -1199,6 +1327,26 @@ export class Automation {
       if (!pageReady) {
         this.stop();
         throw new Error("Web memuat lebih dari 5 detik setelah 3x refresh. Bot dihentikan.");
+      }
+
+      // Khusus Pelayanan oleh Nakes: jika judul layanan/baris mengandung "skrining" dan tidak ada jawaban dari Excel,
+      // langsung lewati / uncheck tanpa perlu membuka form.
+      const isTitleSkrining = `${l} ${sectionTitle}`.toLowerCase().includes("skrining");
+      const hasExtraExcelCols = (this.fieldRules || []).some(rule => rule?.fromExcel === true && rule?.type === "auto");
+      if (
+        isNakes &&
+        isTitleSkrining &&
+        !hasExtraExcelCols &&
+        !isExcelRuleMatchingNakesItem(l, sectionTitle, this.fieldRules)
+      ) {
+        console.log(`[Automation] [Nakes] Lewati item skrining (tidak ada jawaban di Excel): "${l}"`);
+        const uncheckRes = await this._uncheckNakesRowOnMainPage(l);
+        console.log(`[Automation] [Nakes] Hasil skip/uncheck "${l}":`, uncheckRes);
+        this._skippedSkriningTitles.add(String(l || "").toLowerCase());
+        this._itemsCache = null;
+        r = true;
+        await this.onProgress(index, "done", l);
+        return;
       }
 
       // 2. Fungsi pencarian & klik baris item
@@ -1492,6 +1640,7 @@ export class Automation {
       await t(300);
 
       // 6. Isi form
+      let fillStats = { skippedSkriningCount: 0, filledCount: 0, hasRequiredSkippedSkrining: false };
       if (l.includes("Tingkat Aktivitas Fisik")) {
         await this._clickAktivitasDropdowns();
         await t(600);
@@ -1499,7 +1648,32 @@ export class Automation {
         await t(600);
         await this._fillTingkatAktivitasFisik();
       } else {
-        await this._fillByLabels(this.fieldRules);
+        fillStats = (await this._fillByLabels(this.fieldRules, { isNakes })) || fillStats;
+      }
+
+      const abortNakesSkriningToMain = async (reason) => {
+        console.log(`[Automation] [Nakes] ${reason} untuk "${l}" — kembali ke halaman utama & lewati/uncheck.`);
+        await n(this.tabId, () => {
+          window.__ckgRestoreFetch?.();
+        }).catch(() => {});
+        const backUrl = this.lastMainUrl || "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan/detail-pemeriksaan";
+        await chrome.tabs.update(this.tabId, { url: backUrl }).catch(() => {});
+        await o(this.tabId, url => url.includes("sehatindonesiaku.kemkes.go.id"), 20000).catch(() => {});
+        await this.ensureMainPageLoaded(3, 5000).catch(() => {});
+        await t(400);
+        await this._uncheckNakesRowOnMainPage(l);
+        this._skippedSkriningTitles.add(String(l || "").toLowerCase());
+        this._itemsCache = null;
+        r = true;
+        await this.onProgress(index, "done", l);
+      };
+
+      if (
+        isNakes &&
+        (fillStats.hasRequiredSkippedSkrining || (fillStats.skippedSkriningCount > 0 && fillStats.filledCount === 0))
+      ) {
+        await abortNakesSkriningToMain("Form hanya berisi pertanyaan skrining wajib yang dilewati");
+        return;
       }
 
       await t(300);
@@ -1549,11 +1723,13 @@ export class Automation {
       const maxWaitSubmit = 20000;
       const endSubmitWait = Date.now() + maxWaitSubmit;
       let submitSuccess = false;
+      let validationBlocked = false;
 
       while (Date.now() < endSubmitWait) {
         const check = await n(this.tabId, () => ({
           back: Array.from(document.querySelectorAll("button")).some(e => "Kembali ke Halaman Utama" === e.innerText.trim()),
-          submitStatus: window.__ckgSubmitResult
+          submitStatus: window.__ckgSubmitResult,
+          hasError: document.querySelectorAll(".sd-question--error, .sd-error").length > 0
         }));
 
         if (check.back) {
@@ -1561,10 +1737,24 @@ export class Automation {
           break;
         }
 
+        if (isNakes && fillStats.skippedSkriningCount > 0 && check.hasError) {
+          validationBlocked = true;
+          break;
+        }
+
         if (void 0 !== check.submitStatus && check.submitStatus !== 200 && check.submitStatus !== 201) {
+          if (isNakes && fillStats.skippedSkriningCount > 0) {
+            validationBlocked = true;
+            break;
+          }
           throw new Error(`Submit gagal — server merespons ${check.submitStatus || "network error"}`);
         }
         await t(300);
+      }
+
+      if (validationBlocked) {
+        await abortNakesSkriningToMain("Submit tertahan validasi pertanyaan skrining yang dilewati");
+        return;
       }
 
       await n(this.tabId, () => {
@@ -1851,11 +2041,12 @@ export class Automation {
     });
   }
 
-  async _fillByLabels(rules) {
-    await n(
+  async _fillByLabels(rules, options = {}) {
+    const isNakes = !!options?.isNakes;
+    return n(
       this.tabId,
-      async rulesList => {
-        console.log("[fillByLabels] rules received (" + rulesList.length + "):", rulesList.map(e => `${e.keyword} (${e.type})`));
+      async (rulesList, nakesFlag) => {
+        console.log("[fillByLabels] rules received (" + rulesList.length + "), isNakes=" + nakesFlag + ":", rulesList.map(e => `${e.keyword} (${e.type}${e.fromExcel ? ", excel" : ""})`));
 
         const delay = ms =>
           new Promise(resolve => {
@@ -2021,6 +2212,9 @@ export class Automation {
         const sortedRules = [...rulesList].sort((a, b) => b.keyword.length - a.keyword.length);
         const processedPanels = new WeakSet();
         let changed = false;
+        let skippedSkriningCount = 0;
+        let filledCount = 0;
+        let hasRequiredSkippedSkrining = false;
 
         do {
           changed = false;
@@ -2043,30 +2237,51 @@ export class Automation {
             const hasRadio = !!panel.querySelector('input[type="radio"], .sd-radio, .sd-selectbase__item, [role="radiogroup"], [role="radio"]');
             const hasDropdown = !!panel.querySelector(".sd-dropdown, select");
             const normTitle = rawTitle.toLowerCase().replace(/\s+/g, " ");
+            const isSkriningQuestion = normTitle.includes("skrining");
 
-            let matchedRule = sortedRules.find(r => normTitle.includes(r.keyword.toLowerCase().replace(/\s+/g, " ")));
+            const compatibleRules = sortedRules.filter(r => {
+              if (!r?.keyword || !normTitle.includes(r.keyword.toLowerCase().replace(/\s+/g, " "))) return false;
+              if (r.type === "auto") return true;
+              if (r.type === "radio" && !hasRadio) return false;
+              if (r.type === "dropdown" && !hasDropdown) return false;
+              return true;
+            });
 
-            if (matchedRule && matchedRule.type === "radio" && !hasRadio) {
-              console.log("[fillByLabels] type mismatch — rule is radio but panel has no radio, discarding rule:", rawTitle);
-              matchedRule = null;
-            }
-            if (matchedRule && matchedRule.type === "dropdown" && !hasDropdown) {
-              console.log("[fillByLabels] type mismatch — rule is dropdown but panel has no dropdown, discarding rule:", rawTitle);
-              matchedRule = null;
+            let matchedRule = compatibleRules.find(r => r.fromExcel === true) || compatibleRules[0] || null;
+
+            // Khusus Pelayanan oleh Nakes: pertanyaan yang mengandung tulisan "skrining"
+            // di semua usia dilewati kecuali memang ada jawaban yang diisi di Excel.
+            if (nakesFlag && isSkriningQuestion && (!matchedRule || matchedRule.fromExcel !== true)) {
+              skippedSkriningCount++;
+              const isReqDom = !!panel.querySelector("[aria-required='true'], .sd-question__required-text") || rawTitle.includes("*");
+              let isReqModel = false;
+              const dataName = panel.closest("[data-name]")?.dataset?.name || panel.dataset?.name;
+              if (dataName && surveyModel) {
+                const cleanName = dataName.replace(/\|[^|]+$/, "");
+                const qObj = surveyModel.getQuestionByName(cleanName) || surveyModel.getQuestionByName(dataName);
+                if (qObj && qObj.isRequired) isReqModel = true;
+              }
+              if (isReqDom || isReqModel) hasRequiredSkippedSkrining = true;
+              console.log("[fillByLabels] [Nakes] Lewati pertanyaan skrining (tanpa jawaban Excel):", rawTitle);
+              continue;
             }
 
             console.log(
               "[fillByLabels] scanning panel:",
               rawTitle,
               "| matched rule:",
-              matchedRule ? `${matchedRule.keyword} (${matchedRule.type})` : (hasRadio ? "none (→ Auto Normal/Tidak)" : "none")
+              matchedRule ? `${matchedRule.keyword} (${matchedRule.type}${matchedRule.fromExcel ? ", excel" : ""})` : (hasRadio ? "none (→ Auto Normal/Tidak)" : "none")
             );
 
+            const effectiveType = matchedRule?.type === "auto"
+              ? (hasDropdown ? "dropdown" : hasRadio ? "radio" : "input")
+              : matchedRule?.type;
+
             if (matchedRule) {
-              if (matchedRule.type === "radio") {
+              if (effectiveType === "radio") {
                 const candidates = (Array.isArray(matchedRule.labels) ? matchedRule.labels : [matchedRule.label]).filter(Boolean);
-                await findAndSelectRadio(panel, candidates);
-              } else if (matchedRule.type === "dropdown") {
+                if (await findAndSelectRadio(panel, candidates)) filledCount++;
+              } else if (effectiveType === "dropdown") {
                 const dropEl = panel.querySelector(".sd-dropdown");
                 if (dropEl) {
                   dropEl.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
@@ -2088,23 +2303,26 @@ export class Automation {
                     clickTarget.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
                     clickTarget.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
                     clickTarget.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+                    filledCount++;
                   } else {
                     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
                   }
                   await delay(500);
                 }
-              } else if (matchedRule.type === "input") {
+              } else if (effectiveType === "input") {
                 const inputEl = panel.querySelector("input.sd-input") || panel.querySelector("input:not([type='radio']):not([type='checkbox'])");
                 if (inputEl) {
-                  const numVal = parseFloat(String(matchedRule.value));
-                  const strVal = String(matchedRule.value);
+                  const strVal = String(matchedRule.value ?? matchedRule.label ?? "");
+                  const parsedNum = parseFloat(strVal);
+                  const modelVal = Number.isNaN(parsedNum) ? strVal : parsedNum;
                   const valSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
 
-                  if (setViaSurveyModel(inputEl, numVal)) {
+                  if (setViaSurveyModel(inputEl, modelVal)) {
                     if (valSetter) valSetter.call(inputEl, strVal);
                     await delay(50);
                     blurInput(inputEl);
                     await delay(80);
+                    filledCount++;
                   } else {
                     inputEl.focus();
                     await delay(50);
@@ -2116,6 +2334,7 @@ export class Automation {
                     else inputEl.value = strVal;
                     blurInput(inputEl);
                     await delay(150);
+                    filledCount++;
                   }
                 }
               }
@@ -2125,7 +2344,7 @@ export class Automation {
                 console.warn("[fillByLabels] UNMATCHED DROPDOWN — no rule found, left empty:", rawTitle);
               } else if (hasRadio) {
                 console.log("[fillByLabels] Unmatched radio -> Auto fill Normal/Tidak for:", rawTitle);
-                await findAndSelectRadio(panel, null);
+                if (await findAndSelectRadio(panel, null)) filledCount++;
               }
               await delay(100);
             }
@@ -2159,8 +2378,9 @@ export class Automation {
           expandable.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
         }
         await delay(150);
+        return { skippedSkriningCount, filledCount, hasRequiredSkippedSkrining };
       },
-      [rules]
+      [rules, isNakes]
     );
   }
 }

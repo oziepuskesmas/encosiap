@@ -239,11 +239,30 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
         const targetCat = selectedCategory === "EXCEL_SEKOLAH" ? "SEKOLAH" : "UMUM";
 
+        const NON_QUESTION_EXCEL_COLS = new Set([
+          "no", "nomor", "nik", "nonik", "nikpasien", "noktp", "nomoridentitas",
+          "nama", "name", "namalengkap", "namapasien", "namasiswa",
+          "sekolah", "namasekolah", "kelas", "tingkat", "kategori", "category",
+          "tanggallahir", "tgllahir", "tanggal", "lahir", "dob", "dateofbirth",
+          "jeniskelamin", "gender", "kelamin", "jk", "jenis",
+          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "provinsi", "province", "kabkota", "kota", "kabupaten", "kab", "city", "kab_kota",
+          "kecamatan", "district", "kec", "kelurahan", "desa", "subdistrict", "kel", "desaataukelurahan",
+          "alamat", "detailalamat", "detaildomisili", "address", "domisili", "jalan",
+          "pekerjaan", "job", "tanggalentry", "tanggalskrining", "tglentry"
+        ]);
+
         const allowSekolahNoNik = selectedCategory === "EXCEL_SEKOLAH";
         const parsedRaw = rawJson.map(row => {
           const cleanRow = {};
+          const extraCols = [];
           for (const [k, v] of Object.entries(row)) {
-            cleanRow[k.toLowerCase().replace(/[^a-z0-9]/g, "")] = v;
+            const cleanKey = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+            cleanRow[cleanKey] = v;
+            const rawVal = String(v ?? "").trim();
+            if (rawVal && rawVal !== "-" && !COLUMN_MAPPINGS[cleanKey] && !NON_QUESTION_EXCEL_COLS.has(cleanKey)) {
+              extraCols.push({ header: k.trim(), value: rawVal });
+            }
           }
           const item = {
             category: cleanRow.category ? cleanRow.category.toUpperCase() : targetCat,
@@ -253,6 +272,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           for (const [rawK, stdK] of Object.entries(COLUMN_MAPPINGS)) {
             if (cleanRow[rawK] !== undefined) item[stdK] = cleanRow[rawK];
           }
+          if (extraCols.length) item._extraExcelCols = extraCols;
           item.nama = sanitizeName(item.nama || cleanRow.nama || cleanRow.name || cleanRow.namalengkap || cleanRow.namapasien || "");
           item.nik = sanitizeNik(item.nik || cleanRow.nik || cleanRow.nonik || cleanRow.noktp || cleanRow.nomoridentitas || "");
           return item;

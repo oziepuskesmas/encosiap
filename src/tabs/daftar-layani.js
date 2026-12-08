@@ -778,10 +778,36 @@ export function initDaftarLayani() {
         const sheet = wb.Sheets[wb.SheetNames[0]];
         const rawJson = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false });
 
+        const KNOWN_OR_ID_EXCEL_COLS = new Set([
+          "no", "nomor", "nik", "nonik", "nomoridentitas", "noktp",
+          "nama", "name", "namalengkap", "namapasien", "namasiswa",
+          "tanggallahir", "tgllahir", "tgl", "birthdate", "dob",
+          "jeniskelamin", "jk", "gender", "sex",
+          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "statusnikah", "statuspernikahan", "statusperkawinan", "statusmenikah", "maritalstatus",
+          "provinsi", "province", "kabkota", "kabupaten", "kota", "kab",
+          "kecamatan", "kec", "kelurahan", "desa", "kel",
+          "alamat", "pekerjaan", "sekolah", "kelas", "kategori", "category",
+          "bb", "beratbadan", "tb", "tinggibadan", "lp", "lingkarperut",
+          "tdsistolik", "tekanandarahsistolik", "sistole", "sistolik",
+          "tddiastolik", "tekanandarahdiastolik", "diastole", "diastolik",
+          "guladarah", "guladarahsewaktu", "gds", "gd", "hb", "kadarhb",
+          "merokok", "perilakumerokok", "riwayatmerokok", "rokok",
+          "telinga", "serumentelinga", "mata", "gigi", "caries", "karies",
+          "katarak", "kacamata", "kebugaran", "menstruasi",
+          "tanggalentry", "tanggalskrining", "tglentry"
+        ]);
+
         const mappedRows = rawJson.map(row => {
           const clean = {};
+          const extraCols = [];
           for (const [k, v] of Object.entries(row)) {
-            clean[k.toLowerCase().replace(/[^a-z0-9]/g, "")] = v;
+            const cleanKey = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+            clean[cleanKey] = v;
+            const rawVal = String(v ?? "").trim();
+            if (rawVal && rawVal !== "-" && !KNOWN_OR_ID_EXCEL_COLS.has(cleanKey)) {
+              extraCols.push({ header: k.trim(), value: rawVal });
+            }
           }
           const nikVal = String(clean.nik || clean.nonik || clean.nomoridentitas || clean.noktp || "").replace(/[^0-9]/g, "");
           const dobVal = clean.tanggallahir || clean.tgllahir || clean.tgl || clean.birthdate || "";
@@ -815,6 +841,7 @@ export function initDaftarLayani() {
             telinga: cleanOpt(clean.telinga || clean.serumentelinga),
             mata: cleanOpt(clean.mata),
             gigi: cleanOpt(clean.gigi || clean.caries || clean.karies),
+            ...(extraCols.length ? { _extraExcelCols: extraCols } : {}),
             _status: "idle",
             _stage: "menunggu",
             ticketNumber: null,

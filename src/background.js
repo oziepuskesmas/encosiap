@@ -403,7 +403,8 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
       jenisKelamin: patient.jenisKelamin || "perempuan",
       jenis_kelamin: patient.jenisKelamin || "perempuan",
       status_pernikahan: "menikah",
-      attendDate: patient.attendDate || null
+      attendDate: patient.attendDate || null,
+      _noExcel: true
     };
 
     const apiRules = await o(apiPatientData, sRanges);
@@ -475,7 +476,8 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
         kategori: pDetail?.kategori || (patient.isSchool ? "anak" : "dewasa"),
         jenisKelamin: pDetail?.jenisKelamin || patient.jenisKelamin || "perempuan",
         status_pernikahan: "menikah",
-        attendDate: pDetail?.attendDate || null
+        attendDate: pDetail?.attendDate || null,
+        _noExcel: true
       };
 
       const lRules = await o(patientData, sRanges);
@@ -1927,7 +1929,9 @@ async function D(s) {
           } catch (e) {}
           if (!recData) recData = m;
           if (!recData) {
-            recData = { nik: c, category: "dewasa", status_pernikahan: "menikah" };
+            recData = { nik: c, category: "dewasa", status_pernikahan: "menikah", _noExcel: true };
+          } else if (!l && !m) {
+            recData = { ...recData, _noExcel: true };
           }
 
           const { ckg_ranges: nr, ckg_config: cr } = await chrome.storage.local.get(["ckg_ranges", "ckg_config"]);
