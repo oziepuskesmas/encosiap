@@ -1,4 +1,5 @@
 import { FIELD_CONFIG as e } from "./fieldConfig.js";
+import { SKRINING_EXCLUDED_QUESTION_CODES, SKRINING_QUESTION_CODES, isSkriningFormTitle } from "./skriningConfig.js";
 
 const t = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -1330,8 +1331,8 @@ export class Automation {
       }
 
       // Khusus Pelayanan oleh Nakes: saat pengaturan skrining OFF (default),
-      // semua layanan/baris/section yang mengandung "skrining" dilewati / di-uncheck tanpa dibuka.
-      const isTitleSkrining = `${l} ${sectionTitle}`.toLowerCase().includes("skrining");
+      // semua layanan/baris/section yang mengandung "skrining" atau termasuk daftar form skrining dilewati / di-uncheck tanpa dibuka.
+      const isTitleSkrining = isSkriningFormTitle(l, sectionTitle);
       if (isNakes && !this.fillNakesSkrining && isTitleSkrining) {
         console.log(`[Automation] [Nakes] Lewati item skrining (pengaturan OFF): "${l}"`);
         const uncheckRes = await this._uncheckNakesRowOnMainPage(l);
@@ -2041,7 +2042,9 @@ export class Automation {
     const fillNakesSkrining = options?.fillNakesSkrining === true;
     return n(
       this.tabId,
-      async (rulesList, nakesFlag, fillNakesSkriningFlag) => {
+      async (rulesList, nakesFlag, fillNakesSkriningFlag, skriningCodesList, excludedCodesList) => {
+        const skriningCodeSet = new Set(skriningCodesList || []);
+        const excludedCodeSet = new Set(excludedCodesList || []);
         console.log("[fillByLabels] rules received (" + rulesList.length + "), isNakes=" + nakesFlag + ", fillNakesSkrining=" + fillNakesSkriningFlag + ":", rulesList.map(e => `${e.keyword} (${e.type}${e.fromExcel ? ", excel" : ""})`));
 
         const delay = ms =>
@@ -2233,7 +2236,15 @@ export class Automation {
             const hasRadio = !!panel.querySelector('input[type="radio"], .sd-radio, .sd-selectbase__item, [role="radiogroup"], [role="radio"]');
             const hasDropdown = !!panel.querySelector(".sd-dropdown, select");
             const normTitle = rawTitle.toLowerCase().replace(/\s+/g, " ");
-            const isSkriningQuestion = normTitle.includes("skrining");
+            const dataName = panel.closest("[data-name]")?.dataset?.name || panel.dataset?.name || "";
+            const cleanCode = dataName.replace(/\|[^|]+$/, "").trim().toUpperCase();
+            const isAnthropometry =
+              (cleanCode && excludedCodeSet.has(cleanCode)) ||
+              normTitle.includes("berat badan") ||
+              normTitle.includes("tinggi badan") ||
+              normTitle.includes("panjang badan") ||
+              normTitle.includes("lingkar perut");
+            const isSkriningQuestion = !isAnthropometry && (normTitle.includes("skrining") || (cleanCode ? skriningCodeSet.has(cleanCode) : false));
 
             const compatibleRules = sortedRules.filter(r => {
               if (!r?.keyword || !normTitle.includes(r.keyword.toLowerCase().replace(/\s+/g, " "))) return false;
@@ -2376,7 +2387,7 @@ export class Automation {
         await delay(150);
         return { skippedSkriningCount, filledCount, hasRequiredSkippedSkrining };
       },
-      [rules, isNakes, fillNakesSkrining]
+      [rules, isNakes, fillNakesSkrining, SKRINING_QUESTION_CODES, SKRINING_EXCLUDED_QUESTION_CODES]
     );
   }
 }

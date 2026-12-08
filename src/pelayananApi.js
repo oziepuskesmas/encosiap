@@ -2,6 +2,7 @@ import * as SurveyImport from "./lib/survey.core.min.js";
 import { postWithAuthRetry } from "./pendaftaranApi.js";
 import { recordToFieldRules } from "./pelayananFormHelper.js";
 import { getLocalTodayIso, getLocalDateOffsetIso } from "./services/dateUtils.js";
+import { isSkriningFormTitle, isSkriningQuestionMatch } from "./skriningConfig.js";
 
 export const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
 const LIST_KUNJUNGAN_UMUM_URL = "/api/pkg/ssi/list-kunjungan-umum";
@@ -350,7 +351,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
     (a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0)
   );
   const processed = new Set();
-  const isSkriningForm = normText(`${formTitle} ${layananName}`).includes("skrining");
+  const isSkriningForm = isSkriningFormTitle(formTitle, layananName);
   const skippedSkriningQuestions = [];
   let filledNonSkriningCount = 0;
   let filledFromExcelCount = 0;
@@ -371,7 +372,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 
       const qType = typeof q.getType === "function" ? q.getType() : q.type;
       const normTitle = normText(q.title || q.name || "");
-      const isSkriningQuestion = normTitle.includes("skrining");
+      const isSkriningQuestion = isSkriningQuestionMatch(q.name, q.title || "");
 
       const compatibleRules = sortedRules.filter(r => {
         if (!r?.keyword || !normTitle.includes(normText(r.keyword))) return false;
@@ -712,7 +713,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     }
 
     const isNakesItem = item.source === "nakes";
-    const isTitleSkrining = normText(`${item.name} ${item.layananName || ""}`).includes("skrining");
+    const isTitleSkrining = isSkriningFormTitle(item.name, item.layananName || "");
 
     // Jika item termasuk daftar skip
     if (skipSet.has(normText(item.name)) && item.layananCode && item.code) {
