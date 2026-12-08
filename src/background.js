@@ -424,6 +424,7 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
         isSchool: !!patient.isSchool,
         screeningDate: patient.attendDate || null,
         dryRun: false,
+        fillNakesSkrining: cr?.fillNakesSkrining === true,
         fieldRules: apiRules,
         interFormDelayMs,
         onProgress: (idx, total, title) => {
@@ -487,6 +488,7 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
         statusMenikah: "menikah",
         delay: iDelay,
         testMode: cr?.testMode ?? false,
+        fillNakesSkrining: cr?.fillNakesSkrining === true,
         fieldRules: lRules,
         items: null,
         attendDate: patientData.attendDate,
@@ -1263,7 +1265,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
         attendDate: activeScreeningDate
       };
 
-      const { ckg_ranges: nrApi } = await chrome.storage.local.get("ckg_ranges");
+      const { ckg_ranges: nrApi, ckg_config: crApi } = await chrome.storage.local.get(["ckg_ranges", "ckg_config"]);
       const apiRules = await o(apiPatientData, nrApi ?? {});
 
       let isSuccess = false;
@@ -1282,6 +1284,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
             isSchool,
             screeningDate: activeScreeningDate,
             dryRun: false,
+            fillNakesSkrining: crApi?.fillNakesSkrining === true,
             fieldRules: apiRules,
             interFormDelayMs,
             onProgress: (idx, total, title) => {
@@ -1380,6 +1383,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
           statusMenikah: patientData.status_pernikahan,
           delay: iDelay,
           testMode: cr?.testMode ?? false,
+          fillNakesSkrining: cr?.fillNakesSkrining === true,
           fieldRules: lRules,
           items: null,
           attendDate: patientData.attendDate,
@@ -1589,7 +1593,12 @@ async function D(s) {
         return { ok: false, error: "DEVICE_CONFLICT" };
       }
       if (N) N.stop();
-      const { tabId: t, statusMenikah: a, items: o, delay: r, testMode: c, fieldRules: rawRules, fieldValues: u = {}, patientData: m } = s;
+      const { tabId: t, statusMenikah: a, items: o, delay: r, testMode: c, fillNakesSkrining: fNakes, fieldRules: rawRules, fieldValues: u = {}, patientData: m } = s;
+      let effectiveFillNakesSkrining = typeof fNakes === "boolean" ? fNakes : undefined;
+      if (effectiveFillNakesSkrining === undefined) {
+        const { ckg_config: crStart } = await chrome.storage.local.get("ckg_config");
+        effectiveFillNakesSkrining = crStart?.fillNakesSkrining === true;
+      }
       const l = [...(rawRules || [])];
       if (m) {
         const dRules = getDemoRules(m);
@@ -1619,6 +1628,7 @@ async function D(s) {
         statusMenikah: a,
         delay: r,
         testMode: c,
+        fillNakesSkrining: effectiveFillNakesSkrining,
         fieldRules: l,
         items: o,
         attendDate: m?.attendDate,
@@ -1732,12 +1742,18 @@ async function D(s) {
       await chrome.storage.session.set({ otomasiRunning: false }).catch(() => {});
       return { ok: true };
     case "RETRY": {
-      const { tabId: t, statusMenikah: a, title: n, source: o = "table", progressIndex: r, delay: c, fieldRules: i } = s;
+      const { tabId: t, statusMenikah: a, title: n, source: o = "table", progressIndex: r, delay: c, fillNakesSkrining: fNakesRetry, fieldRules: i } = s;
+      let effectiveFillRetry = typeof fNakesRetry === "boolean" ? fNakesRetry : undefined;
+      if (effectiveFillRetry === undefined) {
+        const { ckg_config: crRetry } = await chrome.storage.local.get("ckg_config");
+        effectiveFillRetry = crRetry?.fillNakesSkrining === true;
+      }
       const l = await M();
       return new e({
         tabId: t,
         statusMenikah: a,
         delay: c,
+        fillNakesSkrining: effectiveFillRetry,
         fieldRules: i,
         onProgress: async (e, t, a, n) => {
           l[r] = { ...l[r], title: a, status: t, error: n };
@@ -1751,8 +1767,13 @@ async function D(s) {
     }
 
     case "FILL_FORM": {
-      const { tabId: t, statusMenikah: a, title: n, delay: o, fieldRules: r } = s;
-      const cAuto = new e({ tabId: t, statusMenikah: a, delay: o, fieldRules: r, onProgress: () => {}, onDone: () => {} });
+      const { tabId: t, statusMenikah: a, title: n, delay: o, fillNakesSkrining: fNakesFill, fieldRules: r } = s;
+      let effectiveFillForm = typeof fNakesFill === "boolean" ? fNakesFill : undefined;
+      if (effectiveFillForm === undefined) {
+        const { ckg_config: crFill } = await chrome.storage.local.get("ckg_config");
+        effectiveFillForm = crFill?.fillNakesSkrining === true;
+      }
+      const cAuto = new e({ tabId: t, statusMenikah: a, delay: o, fillNakesSkrining: effectiveFillForm, fieldRules: r, onProgress: () => {}, onDone: () => {} });
       try {
         return await cAuto.fillForm(n), { ok: true };
       } catch (e) {
@@ -1945,6 +1966,7 @@ async function D(s) {
             statusMenikah: recData.status_pernikahan || "menikah",
             delay: iDelay,
             testMode: cr?.testMode ?? false,
+            fillNakesSkrining: cr?.fillNakesSkrining === true,
             fieldRules: lRules,
             items: null,
             attendDate: attDateStr,
@@ -2536,13 +2558,15 @@ async function D(s) {
       const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
       if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
       const ckgUser = await getCkgUser(asikTab.id);
+      const { ckg_config: crApiRun } = await chrome.storage.local.get("ckg_config");
       const res = await runPelayananApi(asikTab.id, s.patient || {}, {
         ckgUser,
         regId: s.regId || null,
         ticketNumber: s.ticketNumber || null,
         isSchool: !!s.isSchool,
         screeningDate: s.screeningDate || null,
-        dryRun: !!s.dryRun
+        dryRun: !!s.dryRun,
+        fillNakesSkrining: typeof s.fillNakesSkrining === "boolean" ? s.fillNakesSkrining : (crApiRun?.fillNakesSkrining === true)
       });
       return { ok: true, result: res };
     }

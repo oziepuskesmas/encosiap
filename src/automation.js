@@ -1,5 +1,4 @@
 import { FIELD_CONFIG as e } from "./fieldConfig.js";
-import { isExcelRuleMatchingNakesItem } from "./pelayananFormHelper.js";
 
 const t = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -35,11 +34,12 @@ async function a(tabId, conditionFunc, timeout = 12000, interval = 400) {
 }
 
 export class Automation {
-  constructor({ tabId, statusMenikah, delay = 300, testMode = false, fieldRules = [], items = null, attendDate = null, patientData = null, onProgress, onDone }) {
+  constructor({ tabId, statusMenikah, delay = 300, testMode = false, fillNakesSkrining = false, fieldRules = [], items = null, attendDate = null, patientData = null, onProgress, onDone }) {
     this.tabId = tabId;
     this.statusMenikah = statusMenikah;
     this.delay = delay ?? 300;
     this.testMode = testMode ?? false;
+    this.fillNakesSkrining = fillNakesSkrining === true;
     this.fieldRules = fieldRules ?? [];
     this.items = items ?? null;
     this.attendDate = attendDate ?? patientData?.attendDate ?? null;
@@ -1205,7 +1205,7 @@ export class Automation {
     if (detected.includes("Tingkat Aktivitas Fisik")) {
       await this._fillTingkatAktivitasFisik();
     } else {
-      await this._fillByLabels(this.fieldRules, { isNakes: false });
+      await this._fillByLabels(this.fieldRules, { isNakes: false, fillNakesSkrining: this.fillNakesSkrining });
     }
   }
 
@@ -1329,17 +1329,11 @@ export class Automation {
         throw new Error("Web memuat lebih dari 5 detik setelah 3x refresh. Bot dihentikan.");
       }
 
-      // Khusus Pelayanan oleh Nakes: jika judul layanan/baris mengandung "skrining" dan tidak ada jawaban dari Excel,
-      // langsung lewati / uncheck tanpa perlu membuka form.
+      // Khusus Pelayanan oleh Nakes: saat pengaturan skrining OFF (default),
+      // semua layanan/baris/section yang mengandung "skrining" dilewati / di-uncheck tanpa dibuka.
       const isTitleSkrining = `${l} ${sectionTitle}`.toLowerCase().includes("skrining");
-      const hasExtraExcelCols = (this.fieldRules || []).some(rule => rule?.fromExcel === true && rule?.type === "auto");
-      if (
-        isNakes &&
-        isTitleSkrining &&
-        !hasExtraExcelCols &&
-        !isExcelRuleMatchingNakesItem(l, sectionTitle, this.fieldRules)
-      ) {
-        console.log(`[Automation] [Nakes] Lewati item skrining (tidak ada jawaban di Excel): "${l}"`);
+      if (isNakes && !this.fillNakesSkrining && isTitleSkrining) {
+        console.log(`[Automation] [Nakes] Lewati item skrining (pengaturan OFF): "${l}"`);
         const uncheckRes = await this._uncheckNakesRowOnMainPage(l);
         console.log(`[Automation] [Nakes] Hasil skip/uncheck "${l}":`, uncheckRes);
         this._skippedSkriningTitles.add(String(l || "").toLowerCase());
@@ -1648,7 +1642,7 @@ export class Automation {
         await t(600);
         await this._fillTingkatAktivitasFisik();
       } else {
-        fillStats = (await this._fillByLabels(this.fieldRules, { isNakes })) || fillStats;
+        fillStats = (await this._fillByLabels(this.fieldRules, { isNakes, fillNakesSkrining: this.fillNakesSkrining })) || fillStats;
       }
 
       const abortNakesSkriningToMain = async (reason) => {
@@ -1670,6 +1664,7 @@ export class Automation {
 
       if (
         isNakes &&
+        !this.fillNakesSkrining &&
         (fillStats.hasRequiredSkippedSkrining || (fillStats.skippedSkriningCount > 0 && fillStats.filledCount === 0))
       ) {
         await abortNakesSkriningToMain("Form hanya berisi pertanyaan skrining wajib yang dilewati");
@@ -1737,13 +1732,13 @@ export class Automation {
           break;
         }
 
-        if (isNakes && fillStats.skippedSkriningCount > 0 && check.hasError) {
+        if (isNakes && !this.fillNakesSkrining && fillStats.skippedSkriningCount > 0 && check.hasError) {
           validationBlocked = true;
           break;
         }
 
         if (void 0 !== check.submitStatus && check.submitStatus !== 200 && check.submitStatus !== 201) {
-          if (isNakes && fillStats.skippedSkriningCount > 0) {
+          if (isNakes && !this.fillNakesSkrining && fillStats.skippedSkriningCount > 0) {
             validationBlocked = true;
             break;
           }
@@ -2043,10 +2038,11 @@ export class Automation {
 
   async _fillByLabels(rules, options = {}) {
     const isNakes = !!options?.isNakes;
+    const fillNakesSkrining = options?.fillNakesSkrining === true;
     return n(
       this.tabId,
-      async (rulesList, nakesFlag) => {
-        console.log("[fillByLabels] rules received (" + rulesList.length + "), isNakes=" + nakesFlag + ":", rulesList.map(e => `${e.keyword} (${e.type}${e.fromExcel ? ", excel" : ""})`));
+      async (rulesList, nakesFlag, fillNakesSkriningFlag) => {
+        console.log("[fillByLabels] rules received (" + rulesList.length + "), isNakes=" + nakesFlag + ", fillNakesSkrining=" + fillNakesSkriningFlag + ":", rulesList.map(e => `${e.keyword} (${e.type}${e.fromExcel ? ", excel" : ""})`));
 
         const delay = ms =>
           new Promise(resolve => {
@@ -2249,9 +2245,9 @@ export class Automation {
 
             let matchedRule = compatibleRules.find(r => r.fromExcel === true) || compatibleRules[0] || null;
 
-            // Khusus Pelayanan oleh Nakes: pertanyaan yang mengandung tulisan "skrining"
-            // di semua usia dilewati kecuali memang ada jawaban yang diisi di Excel.
-            if (nakesFlag && isSkriningQuestion && (!matchedRule || matchedRule.fromExcel !== true)) {
+            // Khusus Pelayanan oleh Nakes: saat pengaturan skrining OFF (default),
+            // semua pertanyaan bertuliskan "skrining" di semua usia dilewati.
+            if (nakesFlag && !fillNakesSkriningFlag && isSkriningQuestion) {
               skippedSkriningCount++;
               const isReqDom = !!panel.querySelector("[aria-required='true'], .sd-question__required-text") || rawTitle.includes("*");
               let isReqModel = false;
@@ -2262,7 +2258,7 @@ export class Automation {
                 if (qObj && qObj.isRequired) isReqModel = true;
               }
               if (isReqDom || isReqModel) hasRequiredSkippedSkrining = true;
-              console.log("[fillByLabels] [Nakes] Lewati pertanyaan skrining (tanpa jawaban Excel):", rawTitle);
+              console.log("[fillByLabels] [Nakes] Lewati pertanyaan skrining (pengaturan OFF):", rawTitle);
               continue;
             }
 
@@ -2380,7 +2376,7 @@ export class Automation {
         await delay(150);
         return { skippedSkriningCount, filledCount, hasRequiredSkippedSkrining };
       },
-      [rules, isNakes]
+      [rules, isNakes, fillNakesSkrining]
     );
   }
 }

@@ -985,6 +985,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
           source,
           progressIndex: idx,
           delay: konfigurasi.getDelay(),
+          fillNakesSkrining: konfigurasi.fillNakesSkrining,
           fieldRules: generateFieldRules()
         });
       });
@@ -1656,6 +1657,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         items: fetchedItems,
         delay: konfigurasi.getDelay(),
         testMode: konfigurasi.testMode,
+        fillNakesSkrining: konfigurasi.fillNakesSkrining,
         fieldRules: generateFieldRules(),
         fieldValues: Object.fromEntries(fieldValues),
         patientData: {

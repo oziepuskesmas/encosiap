@@ -107,6 +107,32 @@ export async function init() {
     inputTest.checked = savedConfig.testMode;
   }
 
+  // ── Isi Pertanyaan Skrining (Pelayanan oleh Nakes) toggle ─
+  const fieldFillNakesSkrining = document.createElement("div");
+  fieldFillNakesSkrining.className = "field field--toggle";
+
+  const inputFillNakesSkrining = document.createElement("input");
+  inputFillNakesSkrining.type = "checkbox";
+  inputFillNakesSkrining.id = "fill-nakes-skrining";
+  inputFillNakesSkrining.className = "field__toggle";
+
+  const lblFillNakesSkrining = document.createElement("label");
+  lblFillNakesSkrining.className = "field__toggle-label";
+  lblFillNakesSkrining.setAttribute("for", "fill-nakes-skrining");
+  lblFillNakesSkrining.textContent = "Isi pertanyaan skrining (Pelayanan Nakes)";
+
+  fieldFillNakesSkrining.appendChild(inputFillNakesSkrining);
+  fieldFillNakesSkrining.appendChild(lblFillNakesSkrining);
+  panel.appendChild(fieldFillNakesSkrining);
+
+  const hintFillNakesSkrining = document.createElement("p");
+  hintFillNakesSkrining.className = "field__hint";
+  hintFillNakesSkrining.textContent =
+    "ON: semua layanan/pertanyaan bertuliskan 'skrining' pada Pelayanan oleh Nakes diisi. OFF (default): semua pertanyaan skrining di Pelayanan Nakes dilewati.";
+  panel.appendChild(hintFillNakesSkrining);
+
+  inputFillNakesSkrining.checked = savedConfig?.fillNakesSkrining === true;
+
   // ── Delay otomasi pendaftaran ─────────────────────────────
   const fieldPendaftaran = document.createElement("div");
   fieldPendaftaran.className = "field field--text";
@@ -145,6 +171,7 @@ export async function init() {
         ...cur,
         delay: parseFloat(inputDelay.value) || 1.2,
         testMode: inputTest.checked,
+        fillNakesSkrining: inputFillNakesSkrining.checked,
         pendaftaranDelay: parseFloat(inputPendaftaran.value) || 1
       }
     });
@@ -152,6 +179,7 @@ export async function init() {
 
   inputDelay.addEventListener("change", saveBaseConfig);
   inputTest.addEventListener("change", saveBaseConfig);
+  inputFillNakesSkrining.addEventListener("change", saveBaseConfig);
   inputPendaftaran.addEventListener("change", saveBaseConfig);
 
   // ── Session Keep-Alive (Heartbeat Ping) Section ───────────
@@ -564,6 +592,9 @@ export async function init() {
     },
     get testMode() {
       return inputTest.checked;
+    },
+    get fillNakesSkrining() {
+      return inputFillNakesSkrining.checked === true;
     },
     getRangeData() {
       return rangesState;

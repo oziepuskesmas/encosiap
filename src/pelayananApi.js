@@ -1,6 +1,6 @@
 import * as SurveyImport from "./lib/survey.core.min.js";
 import { postWithAuthRetry } from "./pendaftaranApi.js";
-import { recordToFieldRules, isExcelRuleMatchingNakesItem } from "./pelayananFormHelper.js";
+import { recordToFieldRules } from "./pelayananFormHelper.js";
 import { getLocalTodayIso, getLocalDateOffsetIso } from "./services/dateUtils.js";
 
 export const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
@@ -325,10 +325,13 @@ function findChoiceByCandidates(choices, candidates) {
 export function mapFieldRulesToFormResult(formJson, existingResult = null, fieldRules = [], options = {}) {
   const {
     isNakes = false,
-    skipSkriningWithoutExcel = true,
+    fillNakesSkrining = false,
+    skipSkriningWithoutExcel = undefined,
     formTitle = "",
     layananName = ""
   } = options || {};
+  const shouldSkipNakesSkrining =
+    isNakes && (skipSkriningWithoutExcel !== undefined ? !!skipSkriningWithoutExcel : !fillNakesSkrining);
 
   const SurveyLib =
     (globalThis.Survey?.Model ? globalThis.Survey : null) ||
@@ -381,17 +384,15 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 
       let matchedRule = compatibleRules.find(r => r.fromExcel === true) || compatibleRules[0] || null;
 
-      // Khusus Pelayanan oleh Nakes: pertanyaan bertuliskan "skrining" (di semua usia)
-      // dilewati kecuali memang ada jawaban dari Excel (fromExcel === true).
-      if (isNakes && skipSkriningWithoutExcel && isSkriningQuestion) {
-        if (!matchedRule || matchedRule.fromExcel !== true) {
-          skippedSkriningQuestions.push({
-            name: q.name,
-            title: q.title || q.name,
-            isRequired: !!q.isRequired
-          });
-          continue;
-        }
+      // Khusus Pelayanan oleh Nakes: saat pengaturan skrining OFF (default),
+      // semua pertanyaan yang mengandung "skrining" di semua usia dilewati.
+      if (shouldSkipNakesSkrining && isSkriningQuestion) {
+        skippedSkriningQuestions.push({
+          name: q.name,
+          title: q.title || q.name,
+          isRequired: !!q.isRequired
+        });
+        continue;
       }
 
       if (qType === "radiogroup") {
@@ -606,8 +607,19 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     fieldRules: providedRules = null,
     skipItems = [],
     interFormDelayMs = 400,
+    fillNakesSkrining = undefined,
     onProgress = null
   } = options;
+
+  let effectiveFillNakesSkrining = typeof fillNakesSkrining === "boolean" ? fillNakesSkrining : undefined;
+  if (effectiveFillNakesSkrining === undefined) {
+    try {
+      const { ckg_config: crApi } = await chrome.storage.local.get("ckg_config");
+      effectiveFillNakesSkrining = crApi?.fillNakesSkrining === true;
+    } catch (_) {
+      effectiveFillNakesSkrining = false;
+    }
+  }
 
   const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
   const userId = ckgUser?.user?.id || ckgUser?.userId || "";
@@ -690,8 +702,6 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   const failedForms = [];
   const dryRunForms = [];
 
-  const hasExtraExcelCols = (fieldRules || []).some(r => r?.fromExcel === true && r?.type === "auto");
-
   for (let i = 0; i < pendingForms.length; i++) {
     const item = pendingForms[i];
     if (typeof onProgress === "function") {
@@ -715,24 +725,17 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
       continue;
     }
 
-    // Khusus Pelayanan oleh Nakes: jika judul layanan/pemeriksaan mengandung "skrining"
-    // dan tidak ada kolom Excel yang mengisi layanan tersebut, lewati langsung (skip-form).
-    if (
-      isNakesItem &&
-      isTitleSkrining &&
-      !hasExtraExcelCols &&
-      !isExcelRuleMatchingNakesItem(item.name, item.layananName, fieldRules) &&
-      item.layananCode &&
-      item.code
-    ) {
-      console.log(`[pelayananApi] [Nakes] Lewati item skrining (tidak ada jawaban di Excel): ${item.name}`);
-      if (!dryRun) {
+    // Khusus Pelayanan oleh Nakes: saat pengaturan ON/OFF bernilai OFF (default),
+    // semua layanan/section yang mengandung "skrining" tidak dibuka dan tidak diisi.
+    if (isNakesItem && !effectiveFillNakesSkrining && isTitleSkrining) {
+      console.log(`[pelayananApi] [Nakes] Lewati item skrining (pengaturan OFF): ${item.name}`);
+      if (!dryRun && item.layananCode && item.code) {
         await postSsiWithRetry(tabId, SKIP_FORM_URL, {
           reg_id: regId,
           layanan_code: item.layananCode,
           pemeriksaan_code: item.code
         }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
-      } else {
+      } else if (dryRun) {
         dryRunForms.push({
           name: item.name,
           skippedSkrining: true,
@@ -761,7 +764,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         fieldRules,
         {
           isNakes: isNakesItem,
-          skipSkriningWithoutExcel: true,
+          fillNakesSkrining: effectiveFillNakesSkrining,
           formTitle: item.name,
           layananName: item.layananName
         }
@@ -779,23 +782,22 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
 
       const shouldSkipNakesForm =
         isNakesItem &&
-        item.layananCode &&
-        item.code &&
+        !effectiveFillNakesSkrining &&
         (
-          (isSkriningForm && filledFromExcelCount === 0) ||
+          (isSkriningForm && filledNonSkriningCount === 0 && filledFromExcelCount === 0) ||
           hasRequiredSkippedSkrining ||
           (skippedSkriningQuestions.length > 0 && filledNonSkriningCount === 0 && filledFromExcelCount === 0)
         );
 
       if (shouldSkipNakesForm) {
-        console.log(`[pelayananApi] [Nakes] Lewati & skip-form item skrining "${item.name}" (skipped: ${skippedSkriningQuestions.length}, fromExcel: ${filledFromExcelCount})`);
-        if (!dryRun) {
+        console.log(`[pelayananApi] [Nakes] Lewati item skrining "${item.name}" (skipped: ${skippedSkriningQuestions.length})`);
+        if (!dryRun && item.layananCode && item.code) {
           await postSsiWithRetry(tabId, SKIP_FORM_URL, {
             reg_id: regId,
             layanan_code: item.layananCode,
             pemeriksaan_code: item.code
           }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
-        } else {
+        } else if (dryRun) {
           dryRunForms.push({
             name: item.name,
             pageId,
@@ -846,17 +848,18 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     } catch (err) {
       if (
         isNakesItem &&
+        !effectiveFillNakesSkrining &&
         mappedRes?.skippedSkriningQuestions?.length > 0 &&
-        item.layananCode &&
-        item.code &&
         !dryRun
       ) {
-        console.warn(`[pelayananApi] [Nakes] Submit tertahan pertanyaan skrining pada "${item.name}", melakukan skip-form:`, err.message);
-        await postSsiWithRetry(tabId, SKIP_FORM_URL, {
-          reg_id: regId,
-          layanan_code: item.layananCode,
-          pemeriksaan_code: item.code
-        }).catch(() => {});
+        console.warn(`[pelayananApi] [Nakes] Submit tertahan pertanyaan skrining pada "${item.name}", dilewati:`, err.message);
+        if (item.layananCode && item.code) {
+          await postSsiWithRetry(tabId, SKIP_FORM_URL, {
+            reg_id: regId,
+            layanan_code: item.layananCode,
+            pemeriksaan_code: item.code
+          }).catch(() => {});
+        }
         continue;
       }
       console.error(`[pelayananApi] Gagal memproses form "${item.name}":`, err);
