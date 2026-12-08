@@ -701,6 +701,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   const submittedForms = [];
   const failedForms = [];
   const dryRunForms = [];
+  const skippedSkriningItems = [];
 
   for (let i = 0; i < pendingForms.length; i++) {
     const item = pendingForms[i];
@@ -726,16 +727,12 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     }
 
     // Khusus Pelayanan oleh Nakes: saat pengaturan ON/OFF bernilai OFF (default),
-    // semua layanan/section yang mengandung "skrining" tidak dibuka dan tidak diisi.
+    // semua layanan/section yang mengandung "skrining" dilewati tanpa dibuka/diisi
+    // dan tanpa langsung memanggil skip-form (agar tetap benar-benar tidak tersentuh).
     if (isNakesItem && !effectiveFillNakesSkrining && isTitleSkrining) {
       console.log(`[pelayananApi] [Nakes] Lewati item skrining (pengaturan OFF): ${item.name}`);
-      if (!dryRun && item.layananCode && item.code) {
-        await postSsiWithRetry(tabId, SKIP_FORM_URL, {
-          reg_id: regId,
-          layanan_code: item.layananCode,
-          pemeriksaan_code: item.code
-        }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
-      } else if (dryRun) {
+      skippedSkriningItems.push(item);
+      if (dryRun) {
         dryRunForms.push({
           name: item.name,
           skippedSkrining: true,
@@ -791,13 +788,8 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
 
       if (shouldSkipNakesForm) {
         console.log(`[pelayananApi] [Nakes] Lewati item skrining "${item.name}" (skipped: ${skippedSkriningQuestions.length})`);
-        if (!dryRun && item.layananCode && item.code) {
-          await postSsiWithRetry(tabId, SKIP_FORM_URL, {
-            reg_id: regId,
-            layanan_code: item.layananCode,
-            pemeriksaan_code: item.code
-          }).catch(err => console.warn(`[pelayananApi] skip-form skrining gagal (${item.name}):`, err));
-        } else if (dryRun) {
+        skippedSkriningItems.push(item);
+        if (dryRun) {
           dryRunForms.push({
             name: item.name,
             pageId,
@@ -853,13 +845,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         !dryRun
       ) {
         console.warn(`[pelayananApi] [Nakes] Submit tertahan pertanyaan skrining pada "${item.name}", dilewati:`, err.message);
-        if (item.layananCode && item.code) {
-          await postSsiWithRetry(tabId, SKIP_FORM_URL, {
-            reg_id: regId,
-            layanan_code: item.layananCode,
-            pemeriksaan_code: item.code
-          }).catch(() => {});
-        }
+        skippedSkriningItems.push(item);
         continue;
       }
       console.error(`[pelayananApi] Gagal memproses form "${item.name}":`, err);
@@ -896,7 +882,23 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     status_code: "layanan-selesai",
     backdate: screeningDate || ""
   };
-  const finishRes = await postSsiWithRetry(tabId, SET_STATUS_URL, finishPayload);
+  let finishRes = await postSsiWithRetry(tabId, SET_STATUS_URL, finishPayload);
+  if (!finishRes.ok && skippedSkriningItems.length > 0) {
+    const skippableItems = skippedSkriningItems.filter(it => it?.layananCode && it?.code);
+    if (skippableItems.length > 0) {
+      console.warn(
+        `[pelayananApi] layanan-selesai tertahan (${finishRes.status}), mencoba skip-form untuk ${skippableItems.length} item skrining yang dilewati...`
+      );
+      for (const skItem of skippableItems) {
+        await postSsiWithRetry(tabId, SKIP_FORM_URL, {
+          reg_id: regId,
+          layanan_code: skItem.layananCode,
+          pemeriksaan_code: skItem.code
+        }).catch(err => console.warn(`[pelayananApi] skip-form fallback gagal (${skItem.name}):`, err));
+      }
+      finishRes = await postSsiWithRetry(tabId, SET_STATUS_URL, finishPayload);
+    }
+  }
   if (!finishRes.ok) {
     throw new Error(finishRes.body?.message || finishRes.error || `Gagal menyelesaikan layanan (${finishRes.status})`);
   }

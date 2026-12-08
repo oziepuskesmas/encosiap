@@ -520,6 +520,17 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
               row?.querySelector(".col-span-2") ||
               row?.firstElementChild;
 
+            let sectionTitle = "";
+            let curParent = row?.parentElement;
+            while (curParent && curParent.id !== "tableLayanan") {
+              const secHeader = curParent.querySelector(":scope > div.font-600") || curParent.querySelector("div.font-600");
+              if (secHeader && !row.contains(secHeader)) {
+                sectionTitle = (secHeader.innerText || "").replace(/\s+/g, " ").trim();
+                break;
+              }
+              curParent = curParent.parentElement;
+            }
+
             const badge = row?.querySelector("span, div[class*='border'], div[class*='rounded'], [class*='badge']");
             const badgeText = (badge?.innerText || "").toLowerCase();
             const rowText = (row?.innerText || "").toLowerCase();
@@ -528,6 +539,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
             return {
               title: titleEl?.innerText.replace(/\s+/g, " ").trim() ?? `Pelayanan Nakes ${idx + 1}`,
+              sectionTitle,
               index: tableItems.length + idx,
               done: isDone,
               source: "grid"
@@ -1320,6 +1332,17 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
                 row?.querySelector(".col-span-2") ||
                 row?.firstElementChild;
 
+              let sectionTitle = "";
+              let curParent = row?.parentElement;
+              while (curParent && curParent.id !== "tableLayanan") {
+                const secHeader = curParent.querySelector(":scope > div.font-600") || curParent.querySelector("div.font-600");
+                if (secHeader && !row.contains(secHeader)) {
+                  sectionTitle = (secHeader.innerText || "").replace(/\s+/g, " ").trim();
+                  break;
+                }
+                curParent = curParent.parentElement;
+              }
+
               const badge = row?.querySelector("span, div[class*='border'], div[class*='rounded'], [class*='badge']");
               const badgeText = (badge?.innerText || "").toLowerCase();
               const rowText = (row?.innerText || "").toLowerCase();
@@ -1328,6 +1351,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
               return {
                 title: titleEl?.innerText.replace(/\s+/g, " ").trim() ?? `Pelayanan Nakes ${idx + 1}`,
+                sectionTitle,
                 index: tableItems.length + idx,
                 done: isDone,
                 source: "grid"

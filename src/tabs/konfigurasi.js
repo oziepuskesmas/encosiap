@@ -3,7 +3,7 @@ import { getAiConfig, saveAiConfig, testAiConnection } from "../services/aiServi
 
 export async function init() {
   const panel = document.getElementById("settings-panel");
-  if (!panel) return { getDelay: () => 1200, getPendaftaranDelay: () => 1, testMode: false, getRangeData: () => ({}) };
+  if (!panel) return { getDelay: () => 1200, getPendaftaranDelay: () => 1, testMode: false, fillNakesSkrining: false, getRangeData: () => ({}) };
 
   panel.innerHTML = "";
 
