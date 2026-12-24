@@ -1,3 +1,3 @@
-Export hasil scan ke .xlsx sesuai template resmi (Sekolah & Umum per kategori umur/semua umur multi-sheet + filter JK)
-Upload Excel di hasil scan Web ASIK (cocokkan Nama + Tanggal Lahir jika ganda) dengan prioritas isi Excel wajib terisi walau pengaturan OFF
-Wajib pilih lokasi simpan setiap kali Download Template maupun Export XLSX di Desktop dan Android APK
+Perbaikan masalah perangkat nyangkut saat pindah dari Desktop ke APK atau sebaliknya (perangkat offline > 3 menit otomatis dilepas saat login)
+Konfirmasi keluarkan perangkat lama (force kick) langsung dari aplikasi jika akun masih aktif di perangkat lain
+Penyempurnaan batas 1 perangkat aktif saat login ulang dari perangkat lama
