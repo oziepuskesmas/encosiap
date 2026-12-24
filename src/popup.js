@@ -1069,8 +1069,14 @@ async function initPopup() {
     let res = await loginEncoWeb(username, pass);
     if (!res.success && res.code === "DEVICE_LIMIT_REACHED" && res.canForceKick) {
       const devName = res.activeDevices?.[0]?.device_name || "perangkat lain";
-      const okKick = window.confirm(
-        `Akun ini sedang digunakan di ${devName}.\n\nKeluarkan perangkat tersebut dan lanjut masuk di sini?`
+      const okKick = await encoConfirm(
+        `Akun ini sedang digunakan di ${devName}. Keluarkan perangkat tersebut dan lanjut masuk di sini?`,
+        {
+          title: "Perangkat Sedang Aktif",
+          confirmText: "Keluarkan & Masuk",
+          cancelText: "Batal",
+          danger: true
+        }
       );
       if (okKick) {
         if (webSubmitBtn) {
