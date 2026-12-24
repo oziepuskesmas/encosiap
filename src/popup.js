@@ -1066,7 +1066,20 @@ async function initPopup() {
       webSubmitBtn.disabled = true;
       webSubmitBtn.textContent = "Memverifikasi...";
     }
-    const res = await loginEncoWeb(username, pass);
+    let res = await loginEncoWeb(username, pass);
+    if (!res.success && res.code === "DEVICE_LIMIT_REACHED" && res.canForceKick) {
+      const devName = res.activeDevices?.[0]?.device_name || "perangkat lain";
+      const okKick = window.confirm(
+        `Akun ini sedang digunakan di ${devName}.\n\nKeluarkan perangkat tersebut dan lanjut masuk di sini?`
+      );
+      if (okKick) {
+        if (webSubmitBtn) {
+          webSubmitBtn.disabled = true;
+          webSubmitBtn.textContent = "Mengeluarkan perangkat lama...";
+        }
+        res = await loginEncoWeb(username, pass, { forceKick: true });
+      }
+    }
     if (webSubmitBtn) {
       webSubmitBtn.disabled = false;
       syncUnifiedLoginFields();

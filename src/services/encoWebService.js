@@ -208,9 +208,10 @@ export async function logoutEncoWeb({ notifyServer = true } = {}) {
   await chrome.storage.local.remove([STORAGE_KEY]);
 }
 
-export async function loginEncoWeb(email, password) {
+export async function loginEncoWeb(email, password, options = {}) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const cleanPass = String(password || "");
+  const forceKick = Boolean(options && options.forceKick);
   if (!cleanEmail || !cleanPass) {
     return { success: false, error: "Email dan password wajib diisi." };
   }
@@ -240,6 +241,7 @@ export async function loginEncoWeb(email, password) {
         hwid: clientProfile.hwid,
         client_type: clientProfile.clientType,
         user_agent: clientProfile.userAgent,
+        ...(forceKick ? { force_kick: true } : {}),
         ...(clientIpv4 ? { client_ipv4: clientIpv4 } : {})
       })
     });
@@ -248,6 +250,8 @@ export async function loginEncoWeb(email, password) {
       return {
         success: false,
         code: data.code || "",
+        canForceKick: Boolean(data.canForceKick),
+        activeDevices: Array.isArray(data.activeDevices) ? data.activeDevices : [],
         banned_by: data.banned_by || "",
         reason: data.reason || "",
         error: data.error || `Login gagal (${res.status})`
