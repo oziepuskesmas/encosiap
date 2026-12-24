@@ -4,67 +4,96 @@ import { getLocalTodayIso } from "./dateUtils.js";
 
 const CKG_API_BASE = "https://ckgbankot.web.id";
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.max(2000, timeoutMs));
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isTransientConnectionError(status, errMsg) {
+  if (Number(status) >= 500) return true;
+  const msg = String(errMsg || "");
+  return /CONNECTION_CLOSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch|network|abort|workers\.alt|502|503|504/i.test(msg);
+}
+
 /**
  * Mengambil daftar pegawai dari database ckgbankot untuk dropdown login
  * Menggunakan endpoint /api/users yang sudah aktif di ckgbankot.web.id
  */
 export async function fetchEncoUsers() {
-  try {
-    // Coba ambil dari /api/users (endpoint live database ckgbankot)
-    let res = await fetch(`${CKG_API_BASE}/api/users`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" }
-    });
-
-    if (!res.ok) {
-      // Fallback ke /api/enco/users jika ada
-      res = await fetch(`${CKG_API_BASE}/api/enco/users`, {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      // Coba ambil dari /api/users (endpoint live database ckgbankot yang ringan tanpa DDL lock)
+      let res = await fetchWithTimeout(`${CKG_API_BASE}/api/users`, {
         method: "GET",
         headers: { "Content-Type": "application/json" }
-      });
+      }, 10000);
+
+      if (!res.ok) {
+        // Fallback ke /api/enco/users jika ada
+        res = await fetchWithTimeout(`${CKG_API_BASE}/api/enco/users`, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" }
+        }, 10000);
+      }
+
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        const formatted = data.data.map(u => ({
+          nama_user: u.nama_user,
+          role: u.role || "Petugas",
+          need_password: Boolean(u.need_password || u.has_password || (u.password && String(u.password).trim() !== ""))
+        }));
+
+        // Cache list users & credentials secara lokal
+        await chrome.storage.local.set({
+          enco_cached_users: formatted,
+          enco_users_raw: data.data
+        });
+
+        return formatted;
+      }
+      if (attempt === 0 && isTransientConnectionError(res.status, data?.error)) {
+        await new Promise(r => setTimeout(r, 400));
+        continue;
+      }
+      throw new Error(data.error || "Format data pegawai tidak sesuai");
+    } catch (err) {
+      if (attempt === 0 && isTransientConnectionError(0, err?.message)) {
+        await new Promise(r => setTimeout(r, 400));
+        continue;
+      }
+      console.warn("fetchEncoUsers online error, reading cache:", err);
+      const cached = await chrome.storage.local.get(["enco_cached_users"]);
+      return cached.enco_cached_users || [];
     }
-
-    const data = await res.json();
-    if (data.success && Array.isArray(data.data)) {
-      const formatted = data.data.map(u => ({
-        nama_user: u.nama_user,
-        role: u.role || "Petugas",
-        need_password: Boolean(u.need_password || u.has_password || (u.password && String(u.password).trim() !== ""))
-      }));
-
-      // Cache list users & credentials secara lokal
-      await chrome.storage.local.set({
-        enco_cached_users: formatted,
-        enco_users_raw: data.data
-      });
-
-      return formatted;
-    }
-    throw new Error(data.error || "Format data pegawai tidak sesuai");
-  } catch (err) {
-    console.warn("fetchEncoUsers online error, reading cache:", err);
-    const cached = await chrome.storage.local.get(["enco_cached_users"]);
-    return cached.enco_cached_users || [];
   }
+  const cached = await chrome.storage.local.get(["enco_cached_users"]);
+  return cached.enco_cached_users || [];
 }
 
 /**
- * Melakukan verifikasi login ke API ckgbankot
+ * Melakukan verifikasi login ke API ckgbankot.
+ * Utamakan /api/users/verify (langsung query tabel users ~300ms, bebas dari lock DDL /api/enco/*),
+ * baru fallback ke /api/enco/login dengan timeout ketat agar dialog tidak pernah stuck "Memeriksa...".
  */
 export async function loginEnco(namaUser, password) {
   const cleanUser = (namaUser || "").trim();
   const cleanPass = (password || "").trim();
 
-  try {
-    // 1. Coba verifikasi via endpoint /api/enco/login
-    const res = await fetch(`${CKG_API_BASE}/api/enco/login`, {
+  const tryLoginEndpoint = async (endpoint, timeoutMs = 8000) => {
+    const res = await fetchWithTimeout(`${CKG_API_BASE}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         nama_user: cleanUser,
         password: cleanPass
       })
-    });
+    }, timeoutMs);
 
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -74,16 +103,39 @@ export async function loginEnco(namaUser, password) {
           role: data.user.role || "Petugas",
           logged_at: new Date().toISOString()
         };
-        await chrome.storage.local.set({ enco_user_session: userSession });
-        return { success: true, user: userSession };
+        const toSave = { enco_user_session: userSession };
+        if (data.token) toSave.enco_portal_token = data.token;
+        await chrome.storage.local.set(toSave);
+        return { handled: true, result: { success: true, user: userSession } };
       }
-      return { success: false, error: data.error || "Kombinasi pegawai / password salah" };
+      return { handled: true, result: { success: false, error: data.error || "Kombinasi pegawai / password salah" } };
     }
     if (res.status === 400 || res.status === 401 || res.status === 403) {
-      return { success: false, error: data.error || "Kata sandi yang Anda masukkan salah!" };
+      return { handled: true, result: { success: false, error: data.error || "Kata sandi yang Anda masukkan salah!" } };
     }
-  } catch (err) {
-    console.warn("[ENCO Login] Server endpoint error, fallback to verified local check:", err);
+    return { handled: false, status: res.status };
+  };
+
+  // 1. Jalur utama cepat: /api/users/verify (~300ms, tanpa table lock) + 1x auto-retry untuk error koneksi
+  for (const ep of ["/api/users/verify", "/api/enco/login"]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const attemptRes = await tryLoginEndpoint(ep, 8000);
+        if (attemptRes.handled) return attemptRes.result;
+        if (attempt === 0 && isTransientConnectionError(attemptRes.status, "")) {
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+        break;
+      } catch (err) {
+        console.warn(`[ENCO Login] ${ep} attempt ${attempt + 1} gagal/timeout:`, err?.message || err);
+        if (attempt === 0 && isTransientConnectionError(0, err?.message)) {
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+        break;
+      }
+    }
   }
 
   // 2. Fallback verifikasi langsung terhadap database pegawai ckgbankot
@@ -92,7 +144,7 @@ export async function loginEnco(namaUser, password) {
     let rawList = local.enco_users_raw;
 
     if (!Array.isArray(rawList) || rawList.length === 0) {
-      const fetchRes = await fetch(`${CKG_API_BASE}/api/users`);
+      const fetchRes = await fetchWithTimeout(`${CKG_API_BASE}/api/users`, {}, 8000);
       const resJson = await fetchRes.json();
       if (resJson.success && Array.isArray(resJson.data)) {
         rawList = resJson.data;
@@ -142,26 +194,44 @@ export async function getLoggedEncoUser() {
  * Menghapus sesi login (Logout)
  */
 export async function logoutEnco() {
-  await chrome.storage.local.remove(["enco_user_session"]);
+  await chrome.storage.local.remove(["enco_user_session", "enco_portal_token", "enco_users_raw"]);
 }
 
 export async function verifyPuskesmasGate(password) {
   const pass = String(password || "").trim();
   if (!pass) return { success: false, error: "Kata sandi gerbang wajib diisi." };
-  try {
-    const res = await fetch(`${CKG_API_BASE}/api/maintenance/verify-gate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pass })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data?.success) {
-      return { success: true };
+
+  let lastErrMsg = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetchWithTimeout(`${CKG_API_BASE}/api/maintenance/verify-gate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pass })
+      }, 10000);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        return { success: true };
+      }
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        return { success: false, error: data?.error || "Kata sandi gerbang Puskesmas salah!" };
+      }
+      lastErrMsg = data?.error || `HTTP ${res.status}`;
+      if (attempt < 2 && isTransientConnectionError(res.status, lastErrMsg)) {
+        await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
+        continue;
+      }
+      return { success: false, error: lastErrMsg };
+    } catch (err) {
+      lastErrMsg = err?.message || String(err);
+      if (attempt < 2 && isTransientConnectionError(0, lastErrMsg)) {
+        await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
+        continue;
+      }
+      return { success: false, error: `Gagal terhubung ke server: ${lastErrMsg}` };
     }
-    return { success: false, error: data?.error || "Kata sandi gerbang Puskesmas salah!" };
-  } catch (err) {
-    return { success: false, error: `Gagal terhubung ke server: ${err.message}` };
   }
+  return { success: false, error: `Gagal terhubung ke server: ${lastErrMsg || "Koneksi terputus"}` };
 }
 
 // Antrean batch sinkronisasi pasien untuk menghindari saturasi koneksi HTTP

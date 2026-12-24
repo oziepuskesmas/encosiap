@@ -1,4 +1,15 @@
 import { sanitizeName } from "./services/aiService.js";
+import { tryDirect, directRequest, getApiMode, isSsiEndpoint } from "./services/apiClient.js";
+import { refreshAsikSession, silentAsikLogin } from "./services/asikLoginService.js";
+import {
+  ensureSilentAsikTab,
+  isDirectSsiBlocked,
+  markDirectSsiBlocked,
+  setDefaultSsiUser
+} from "./services/ssiCryptoClient.js";
+import { getLocalTodayIso } from "./services/dateUtils.js";
+
+const isAndroidApp = () => typeof window !== "undefined" && Boolean(window.__ENCO_ANDROID__);
 
 const ME_URL = "/api/user-management/me";
 const CHECK_NIK_URL = "/api/pkg/ssi/check-nik";
@@ -23,13 +34,116 @@ function assertTabId(tabId) {
   }
 }
 
+const AUTH_STATUSES = new Set([401, 403]);
+
+function isAuthStatus(status) {
+  return AUTH_STATUSES.has(Number(status));
+}
+
+function hasTab(tabId) {
+  return typeof tabId === "number" && tabId >= 0;
+}
+
 /**
- * POST ke API Sehat Indonesiaku dari MAIN world.
- * Endpoint `/api/pkg/ssi/*` saat ini mewajibkan payload & respons terenkripsi HPKE (`_d`),
- * jadi kita memakai `useFetchSsi().postFetch` milik frontend Nuxt yang dicari secara dinamis
- * dari resource `/_nuxt/*.js`, agar selalu sinkron jika hash build web Kemkes berubah.
+ * POST ke API Sehat Indonesiaku.
+ * Mode "auto" memakai jalur langsung tanpa tab lebih dulu; jalur tab dipakai
+ * bila jalur langsung tidak tersedia. Mode "shadow" tetap memakai tab tetapi
+ * ikut mengirim jalur langsung untuk pembanding di konsol.
  */
+async function postViaSilentTab(endpoint, payload) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const workTabId = await ensureSilentAsikTab({ forceNew: attempt > 0 });
+      return await postViaTab(workTabId, endpoint, payload);
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && /no tab with id|cannot access|frame was removed|tabId tidak valid/i.test(String(err?.message || err))) {
+        await new Promise(r => setTimeout(r, 300));
+        continue;
+      }
+      break;
+    }
+  }
+  return {
+    ok: false,
+    status: 0,
+    body: null,
+    error: lastErr?.message || `Gagal mengirim ${endpoint} melalui tab background ASIK`
+  };
+}
+
 async function postJson(tabId, endpoint, payload) {
+  const mode = await getApiMode();
+  const hasActiveTab = hasTab(tabId);
+
+  if (mode === "shadow" && hasActiveTab) {
+    const [direct, tabRes] = await Promise.all([
+      directRequest(endpoint, { method: "POST", payload, user: payload?.user ?? null }).catch(() => null),
+      postViaTab(tabId, endpoint, payload)
+    ]);
+    compareShadow(endpoint, direct, tabRes);
+    return tabRes;
+  }
+
+  // Jika mode full backend (tanpa tab manual) dan jalur Service Worker sudah
+  // diketahui ditolak 403 (Sec-Fetch-Site: none), langsung pakai 1 tab background senyap
+  // (khusus ekstensi PC — Android APK selalu memakai jalur langsung).
+  if (!isAndroidApp() && !hasActiveTab && isSsiEndpoint(endpoint) && isDirectSsiBlocked()) {
+    return await postViaSilentTab(endpoint, payload);
+  }
+
+  const direct = await tryDirect(endpoint, {
+    method: "POST",
+    payload,
+    user: payload?.user ?? null,
+    forceDirect: !hasActiveTab
+  });
+
+  if (!hasActiveTab) {
+    if (isAndroidApp()) {
+      return direct || { ok: false, status: 0, body: null, error: `Jalur backend gagal memanggil ${endpoint}` };
+    }
+    if (direct && direct.status !== 403) {
+      return direct;
+    }
+    // Jalur direct Service Worker ditolak 403 oleh server Kemkes (Sec-Fetch-Site: none)
+    // -> otomatis alihkan ke 1 tab background senyap (same-origin) yang ditutup otomatis saat selesai.
+    if (isSsiEndpoint(endpoint) && direct?.status === 403) {
+      markDirectSsiBlocked();
+    }
+    const viaSilent = await postViaSilentTab(endpoint, payload);
+    if (viaSilent && (viaSilent.ok || viaSilent.status > 0)) {
+      return viaSilent;
+    }
+    return direct || viaSilent || { ok: false, status: 0, body: null, error: `Jalur backend gagal memanggil ${endpoint}` };
+  }
+
+  // 401/403 bisa berarti jalur langsung belum membawa sesi yang sah; bila ada
+  // tab, pakai tab supaya alur lama tetap berjalan.
+  if (direct && !isAuthStatus(direct.status)) return direct;
+  assertTabId(tabId);
+  return await postViaTab(tabId, endpoint, payload);
+}
+
+function compareShadow(endpoint, direct, tabRes) {
+  if (!direct) return;
+  const sameStatus = direct.status === tabRes?.status;
+  if (!sameStatus) {
+    console.warn(
+      `[apiClient] shadow ${endpoint}: status beda (langsung ${direct.status} vs tab ${tabRes?.status})`
+    );
+    return;
+  }
+  const shape = v => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+  const directKeys = direct.body && typeof direct.body === "object" ? Object.keys(direct.body).sort().join(",") : "";
+  const tabKeys = tabRes?.body && typeof tabRes?.body === "object" ? Object.keys(tabRes.body).sort().join(",") : "";
+  if (directKeys !== tabKeys) {
+    console.warn(`[apiClient] shadow ${endpoint}: bentuk respons beda (${shape(direct.body)} vs ${shape(tabRes?.body)})`);
+  }
+}
+
+async function postViaTab(tabId, endpoint, payload) {
   assertTabId(tabId);
   const isSsiEncrypted = endpoint.startsWith("/api/pkg/ssi/");
   const [res] = await chrome.scripting.executeScript({
@@ -44,29 +158,42 @@ async function postJson(tabId, endpoint, payload) {
               if (typeof window.__encoCachedPostFetch === "function") {
                 return window.__encoCachedPostFetch;
               }
-              const chunks = [...new Set(
-                performance
-                  .getEntriesByType("resource")
-                  .map(r => r.name)
-                  .filter(u => u.includes("/_nuxt/") && u.endsWith(".js"))
-              )];
-              for (const chunkUrl of chunks) {
-                try {
-                  const txt = await (await fetch(chunkUrl)).text();
-                  if (txt.includes("ENCRYPTED_PAYLOAD_REQUIRED")) {
-                    const mod = await import(chunkUrl);
-                    const factory = Object.values(mod).find(fn => typeof fn === "function");
-                    if (factory) {
-                      const api = factory();
-                      if (typeof api?.postFetch === "function") {
-                        window.__encoCachedPostFetch = api.postFetch;
-                        return api.postFetch;
-                      }
-                    }
-                  }
-                } catch (_) {}
+              if (window.__encoPostFetchPromise) {
+                return await window.__encoPostFetchPromise;
               }
-              return null;
+              window.__encoPostFetchPromise = (async () => {
+                for (let retry = 0; retry < 4; retry++) {
+                  const chunks = [...new Set(
+                    performance
+                      .getEntriesByType("resource")
+                      .map(r => r.name)
+                      .filter(u => u.includes("/_nuxt/") && u.endsWith(".js"))
+                  )];
+                  for (const chunkUrl of chunks) {
+                    try {
+                      const txt = await (await fetch(chunkUrl)).text();
+                      if (txt.includes("ENCRYPTED_PAYLOAD_REQUIRED")) {
+                        const mod = await import(chunkUrl);
+                        const factory = Object.values(mod).find(fn => typeof fn === "function");
+                        if (factory) {
+                          const api = factory();
+                          if (typeof api?.postFetch === "function") {
+                            window.__encoCachedPostFetch = api.postFetch;
+                            return api.postFetch;
+                          }
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  if (retry < 3) await new Promise(r => setTimeout(r, 600));
+                }
+                return null;
+              })().finally(() => {
+                if (typeof window.__encoCachedPostFetch !== "function") {
+                  window.__encoPostFetchPromise = null;
+                }
+              });
+              return await window.__encoPostFetchPromise;
             };
           }
 
@@ -113,14 +240,32 @@ async function postJson(tabId, endpoint, payload) {
   return res?.result ?? { ok: false, status: 0, body: null, error: "script tidak menghasilkan apa pun" };
 }
 
+async function recoverAsikAuth(tabId) {
+  const refreshed = await refreshAsikSession().catch(() => false);
+  if (refreshed) return true;
+  const silentRes = await silentAsikLogin().catch(() => null);
+  if (silentRes?.ok) return true;
+  if (typeof tabId === "number" && tabId >= 0) {
+    await reloadCkgTab(tabId).catch(() => {});
+    return true;
+  }
+  return false;
+}
+
 async function postWithAuthRetry(tabId, endpoint, payload, { allowRetry = true } = {}) {
   const res = await postJson(tabId, endpoint, payload);
   if (res.status !== 401 || !allowRetry) return res;
-  await reloadCkgTab(tabId);
+  await recoverAsikAuth(tabId);
   return await postJson(tabId, endpoint, payload);
 }
 
 async function getJson(tabId, endpoint) {
+  const hasActiveTab = hasTab(tabId);
+  const direct = await tryDirect(endpoint, { forceDirect: !hasActiveTab });
+  if (!hasActiveTab) {
+    return direct || { ok: false, status: 0, body: null, error: `Jalur backend gagal memanggil ${endpoint}` };
+  }
+  if (direct && !isAuthStatus(direct.status)) return direct;
   assertTabId(tabId);
   const [res] = await chrome.scripting.executeScript({
     target: { tabId },
@@ -179,65 +324,38 @@ async function getLocalStorageUser(tabId) {
   return res?.result ?? null;
 }
 
-export async function getCkgUser(tabId) {
-  let lsData = await getLocalStorageUser(tabId);
-  if (lsData && (lsData.organitazion_ihs || lsData.faskes_code) && lsData.id) {
-    const rawFaskes = lsData.organitazion_ihs ?? lsData.faskes_code ?? "";
-    const faskesCode = String(rawFaskes).split(" ")[0].trim();
-    if (faskesCode) {
-      const faskesName = lsData.health_centre_name ?? lsData.faskes_name ?? lsData.instance ?? "";
-      const area = lsData.user_area ?? {};
-      const userType = String(lsData.user_type ?? "").toUpperCase();
-      const partnerCat = lsData.partner_category_code ?? (userType === "MITRA" ? "mitra" : userType === "FKTP" ? "klinik" : "");
-      return {
-        user: {
-          user_id: String(lsData.id ?? lsData.user_id ?? ""),
-          nik: String(lsData.nik ?? ""),
-          fullname: lsData.name ?? lsData.fullname ?? "",
-          faskes_code: faskesCode,
-          partner_code: lsData.partner_code ?? "",
-          partner_category_code: partnerCat
-        },
-        faskesCode,
-        faskesName: String(faskesName),
-        faskesLocation: {
-          province_code: String(area.province?.code ?? ""),
-          province_name: String(area.province?.name ?? ""),
-          city_code: String(area.city?.code ?? ""),
-          city_name: String(area.city?.name ?? ""),
-          district_code: String(area.district?.code ?? ""),
-          district_name: String(area.district?.name ?? "")
-        }
-      };
-    }
-  }
+function hasTabId(tabId) {
+  return hasTab(tabId);
+}
 
-  let res = await getJson(tabId, ME_URL);
-  if (res.status === 401) {
-    await reloadCkgTab(tabId);
-    res = await getJson(tabId, ME_URL);
+const buildCkgUserCache = { value: null, at: 0 };
+const CKG_USER_CACHE_TTL_MS = 5 * 60 * 1000;
+globalThis.__encoClearCkgUserCache = () => {
+  buildCkgUserCache.value = null;
+  buildCkgUserCache.at = 0;
+};
+
+function getAndroidCachedLocalUser() {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem("user_eksternal");
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
   }
-  const rawApiData = res.ok ? res.body?.data : null;
-  const apiData =
-    rawApiData && (rawApiData.organitazion_ihs || rawApiData.faskes_code) ? rawApiData : null;
-  lsData = await getLocalStorageUser(tabId);
-  const data = apiData || lsData;
-  if (res.status === 401 && !data) {
-    throw new Error("Sesi CKG kedaluwarsa (401) meski sudah dimuat ulang. Silakan login ulang di tab CKG.");
-  }
-  if (!data) {
-    throw new Error(`Gagal membaca profil user (HTTP ${res.status}). Pastikan tab CKG sudah login.`);
-  }
+}
+
+function buildCkgUser(data) {
   const rawFaskes = data.organitazion_ihs ?? data.faskes_code ?? "";
   const faskesCode = String(rawFaskes).split(" ")[0].trim();
-  const faskesName = data.health_centre_name ?? data.faskes_name ?? data.instance ?? "";
   if (!faskesCode) {
     throw new Error("faskes_code (organitazion_ihs) kosong di profil — akun ini mungkin tidak terikat faskes.");
   }
+  const faskesName = data.health_centre_name ?? data.faskes_name ?? data.instance ?? "";
   const area = data.user_area ?? {};
   const userType = String(data.user_type ?? "").toUpperCase();
   const partnerCat = data.partner_category_code ?? (userType === "MITRA" ? "mitra" : userType === "FKTP" ? "klinik" : "");
-  return {
+  const built = {
     user: {
       user_id: String(data.id ?? data.user_id ?? ""),
       nik: String(data.nik ?? ""),
@@ -257,6 +375,76 @@ export async function getCkgUser(tabId) {
       district_name: String(area.district?.name ?? "")
     }
   };
+  setDefaultSsiUser(built.user);
+  buildCkgUserCache.value = built;
+  buildCkgUserCache.at = Date.now();
+  return built;
+}
+
+export async function getCkgUser(tabId) {
+  // Fast path Android APK / full-backend: pakai cache 5 menit agar antrean 5 menu tidak gagal saat /me timeout
+  if (
+    !hasTabId(tabId) &&
+    buildCkgUserCache.value &&
+    Date.now() - buildCkgUserCache.at < CKG_USER_CACHE_TTL_MS
+  ) {
+    return buildCkgUserCache.value;
+  }
+
+  // 1) Profil langsung dari /me — tidak perlu tab.
+  const hasActiveTab = hasTabId(tabId);
+  let direct = await tryDirect(ME_URL, { forceDirect: !hasActiveTab });
+  if (direct?.status === 401) {
+    const recovered = await recoverAsikAuth(-1);
+    if (recovered) {
+      direct = await tryDirect(ME_URL, { forceDirect: !hasActiveTab });
+    }
+  }
+  const directData = direct?.ok ? direct.body?.data : null;
+  if (directData && (directData.organitazion_ihs || directData.faskes_code)) {
+    return buildCkgUser(directData);
+  }
+
+  // 2) Cadangan Android: localStorage.user_eksternal (disinkronkan otomatis saat /me 200)
+  if (!hasActiveTab && isAndroidApp()) {
+    const localData = getAndroidCachedLocalUser();
+    if (localData && (localData.organitazion_ihs || localData.faskes_code) && direct?.status !== 401) {
+      return buildCkgUser(localData);
+    }
+  }
+
+  // 3) Cadangan: localStorage tab (lebih cepat, sudah ter-muat di halaman).
+  if (hasTabId(tabId)) {
+    const lsData = await getLocalStorageUser(tabId);
+    if (lsData && (lsData.organitazion_ihs || lsData.faskes_code) && lsData.id) {
+      return buildCkgUser(lsData);
+    }
+  }
+
+  // 3) Cadangan terakhir: endpoint /me dari dalam tab.
+  if (hasTabId(tabId)) {
+    let res = await getJson(tabId, ME_URL);
+    if (res.status === 401) {
+      await reloadCkgTab(tabId);
+      res = await getJson(tabId, ME_URL);
+    }
+    const rawApiData = res.ok ? res.body?.data : null;
+    const apiData =
+      rawApiData && (rawApiData.organitazion_ihs || rawApiData.faskes_code) ? rawApiData : null;
+    const lsData = await getLocalStorageUser(tabId);
+    const data = apiData || lsData;
+    if (res.status === 401 && !data) {
+      throw new Error("Sesi CKG kedaluwarsa (401) meski sudah dimuat ulang. Silakan login ulang di tab CKG.");
+    }
+    if (!data) {
+      throw new Error(`Gagal membaca profil user (HTTP ${res.status}). Pastikan tab CKG sudah login.`);
+    }
+    return buildCkgUser(data);
+  }
+
+  const status = direct?.status ?? 0;
+  if (status === 401) throw new Error("Sesi ASIK kedaluwarsa (401). Silakan login ulang.");
+  throw new Error(`Gagal membaca profil user (HTTP ${status || "jaringan"}).`);
 }
 
 function parseBool(v) {
@@ -272,7 +460,19 @@ export async function checkNik(tabId, ckgUser, nik, isSchool = false) {
   });
 }
 
+function isValidWaliObj(wali, patientNik = "") {
+  if (!wali || typeof wali !== "object") return false;
+  const wNik = String(wali.nik ?? "").replace(/\D/g, "");
+  const pNik = String(patientNik ?? "").replace(/\D/g, "");
+  if (wNik.length !== 16 || (pNik && wNik === pNik)) return false;
+  const nameAlpha = String(wali.fullname ?? "").replace(/[^a-zA-Z]/g, "");
+  if (nameAlpha.length < 2) return false;
+  if (!wali.birth_date || !wali.gender) return false;
+  return true;
+}
+
 export async function registerPre(tabId, ckgUser, patient, screeningDate, wali) {
+  const safeWali = isValidWaliObj(wali, patient?.nik) ? wali : null;
   return postWithAuthRetry(tabId, REGISTER_PRE_URL, {
     user: ckgUser.user,
     nik: patient.nik,
@@ -281,7 +481,7 @@ export async function registerPre(tabId, ckgUser, patient, screeningDate, wali) 
     gender: patient.gender,
     phone_number: patient.phone_number,
     screening_date: screeningDate,
-    wali: wali && wali.nik ? wali : null
+    wali: safeWali
   });
 }
 
@@ -560,7 +760,7 @@ export async function registerCkg(tabId, ckgUser, patient, opts) {
       },
       patient_school: patientSchool ?? null,
       patient_job: patient.job?.code ?? "",
-      marital_status: patient.marital_status?.code ?? patient.marital_status ?? "",
+      marital_status: normalizeMaritalCode(patient.marital_status?.code ?? patient.marital_status ?? "") || "S",
       screening_date: screeningDate,
       screening_location: ckgUser.faskesLocation ?? {
         province_code: "",
@@ -570,7 +770,7 @@ export async function registerCkg(tabId, ckgUser, patient, opts) {
         district_code: "",
         district_name: ""
       },
-      wali: wali && wali.nik ? wali : null,
+      wali: isValidWaliObj(wali, patient?.nik) ? wali : null,
       submitter: {
         nik: ckgUser.user.nik ?? "",
         name: ckgUser.user.fullname ?? ""
@@ -655,29 +855,95 @@ function getGenderFromNik(nik) {
   return dd >= 41 && dd <= 71 ? "PEREMPUAN" : dd >= 1 && dd <= 31 ? "LAKI-LAKI" : "";
 }
 
+function parseDisabilityFlag(row = {}) {
+  const raw = row.has_disability ?? row.disabilitas ?? row.penyandangdisabilitas ?? row.disability ?? "";
+  if (typeof raw === "boolean") return raw;
+  const s = String(raw).trim().toLowerCase();
+  if (!s || s === "false" || s === "0" || s === "tidak" || s.includes("tidak memiliki") || s.includes("non disabilitas")) {
+    return false;
+  }
+  return s === "true" || s === "1" || s === "ya" || s.includes("memiliki");
+}
+
 function normalizeMaritalCode(raw) {
   const s = String(raw ?? "").trim().toLowerCase();
   if (!s) return "";
-  if (s === "m" || s.includes("menikah") && !s.includes("belum")) return "M";
+  if (s === "m" || (s.includes("menikah") && !s.includes("belum"))) return "M";
   if (s === "s" || s.includes("belum")) return "S";
-  if (s === "d" || s.includes("cerai hidup")) return "D";
+  if (s === "ls" || s === "d" || s.includes("cerai hidup")) return "LS";
   if (s === "w" || s.includes("cerai mati")) return "W";
   return String(raw).trim();
 }
 
-export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } = {}) {
+function decodeDobGenderFromNik(nik) {
+  const clean = String(nik ?? "").replace(/\D/g, "");
+  if (clean.length !== 16) return { birth_date: "", gender: "" };
+  let dd = parseInt(clean.slice(6, 8), 10);
+  const mm = parseInt(clean.slice(8, 10), 10);
+  const yy = parseInt(clean.slice(10, 12), 10);
+  if (Number.isNaN(dd) || Number.isNaN(mm) || Number.isNaN(yy)) return { birth_date: "", gender: "" };
+  let gender = "";
+  if (dd >= 41 && dd <= 71) {
+    gender = "PEREMPUAN";
+    dd -= 40;
+  } else if (dd >= 1 && dd <= 31) {
+    gender = "LAKI-LAKI";
+  } else {
+    return { birth_date: "", gender: "" };
+  }
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return { birth_date: "", gender };
+  const curYY = new Date().getFullYear() % 100;
+  const fullYear = yy > curYY ? 1900 + yy : 2000 + yy;
+  const birth_date = `${fullYear}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+  return { birth_date, gender };
+}
+
+function buildValidWaliPayload(row, patientNik) {
+  const rawWaliNik = String(row.wali_nik ?? row.nikwali ?? "").replace(/\D/g, "").trim();
+  const cleanPatientNik = String(patientNik ?? "").replace(/\D/g, "").trim();
+  // Abaikan wali jika NIK bukan 16 digit atau sama persis dengan NIK pasien sendiri
+  if (rawWaliNik.length !== 16 || (cleanPatientNik && rawWaliNik === cleanPatientNik)) {
+    return null;
+  }
+  const rawName = String(row.wali_fullname ?? row.namalengkapwali ?? row.namawali ?? "").trim();
+  const cleanName = rawName === "-" ? "" : sanitizeName(rawName);
+  if (cleanName.replace(/[^a-zA-Z]/g, "").length < 2) {
+    return null;
+  }
+  const decoded = decodeDobGenderFromNik(rawWaliNik);
+  const birth_date =
+    parseBirthDateIso({ tanggal_lahir: row.wali_birth_date ?? row.tanggallahirwali ?? row.tgllahirwali ?? "" }) ||
+    decoded.birth_date;
+  const gender =
+    normalizeGender({ jenis_kelamin: row.wali_gender ?? row.jeniskelaminwali ?? row.jkwali ?? "" }) ||
+    decoded.gender;
+  if (!birth_date || !gender) {
+    return null;
+  }
+  return {
+    nik: rawWaliNik,
+    fullname: cleanName,
+    birth_date,
+    gender,
+    phone_number: normalizePhone({ wa: row.wali_phone_number ?? row.nowhatsappwali ?? row.nowawali ?? "" })
+  };
+}
+
+export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true, onStage = null } = {}) {
+  const reportStage = msg => {
+    if (typeof onStage === "function") {
+      try { onStage(msg); } catch (_) {}
+    }
+  };
   const nik = String(row.nik ?? "").trim();
-  const screeningDate = String(row.screening_date ?? "").trim();
-  const hasWali = row.wali_nik && String(row.wali_nik).trim().length > 0;
-  const wali = hasWali
-    ? {
-        nik: String(row.wali_nik).trim(),
-        fullname: String(row.wali_fullname ?? ""),
-        birth_date: String(row.wali_birth_date ?? ""),
-        gender: String(row.wali_gender ?? ""),
-        phone_number: String(row.wali_phone_number ?? "")
-      }
-    : null;
+  const isSchool =
+    parseBool(row.is_school) ||
+    String(row.category ?? row.kategori ?? "").trim().toUpperCase() === "SEKOLAH";
+  const normalizedRow = { ...row, is_school: isSchool };
+  const screeningDate =
+    String(row.screening_date ?? row.tanggal_daftar ?? row.tanggal_pemeriksaan ?? "").trim() ||
+    getLocalTodayIso();
+  const wali = buildValidWaliPayload(row, nik);
 
   const outcome = {
     nik,
@@ -688,13 +954,27 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
     regId: null
   };
 
-  const checkRes = await checkNik(tabId, ckgUser, nik, row.is_school);
+  reportStage("Cek NIK ke server ASIK...");
+  let checkRes = await checkNik(tabId, ckgUser, nik, isSchool);
+  if (Number(checkRes?.status ?? 0) === 0 || Number(checkRes?.status ?? 0) === 408) {
+    await new Promise(r => setTimeout(r, 800));
+    checkRes = await checkNik(tabId, ckgUser, nik, isSchool);
+  }
   let patientPayload = checkRes.body?.data;
   let usedExcelFallback = false;
 
   const checkCode = Number(checkRes.body?.statusCode ?? 0) || Number(checkRes.status ?? 0);
+  const checkErrText = String(checkRes.body?.data?.message || checkRes.body?.message || checkRes.error || "").trim();
+  const isCryptoKeyErr = /kunci enkripsi ssi|kunci hpke|cookie _ctk/i.test(checkErrText);
   const notFound = checkCode === 404;
-  const serverErr = [500, 422, 502, 503, 504].includes(checkCode);
+  const serverErr = !isCryptoKeyErr && [0, 408, 500, 422, 502, 503, 504].includes(checkCode);
+
+  if (isCryptoKeyErr) {
+    outcome.stage = "check-nik";
+    outcome.status = "error";
+    outcome.message = `[Cek NIK] ${checkErrText}`;
+    return outcome;
+  }
 
   if (notFound || serverErr) {
     patientPayload = {
@@ -704,7 +984,7 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
       gender: normalizeGender(row),
       phone_number: normalizePhone(row),
       domicile: {
-        address: String(row.alamat ?? row.detailalamat ?? row.address ?? "").trim(),
+        address: String(row.alamat ?? row.detailalamat ?? row.detailalamatdomisili ?? row.address ?? "").trim(),
         province_name: String(row.provinsi ?? row.province ?? "").trim(),
         city_name: String(row.kab_kota ?? row.kabkota ?? row.kabupaten ?? row.kota ?? "").trim(),
         district_name: String(row.kecamatan ?? row.district ?? "").trim(),
@@ -718,26 +998,47 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
 
     const missing = ["fullname", "birth_date", "gender"].filter(k => !patientPayload[k]);
     if (missing.length) {
-      const prefix = notFound ? "NIK belum terdaftar" : `check-nik error ${checkCode}`;
+      const prefix = notFound ? "NIK belum terdaftar di Dukcapil/ASIK" : `Cek NIK ditolak server (HTTP ${checkCode})`;
       outcome.stage = "check-nik";
       outcome.status = "error";
-      outcome.message = `${prefix} dan data Excel tidak lengkap: ${missing.join(", ")}`;
+      outcome.message = `[Cek NIK] ${prefix} dan data Excel kurang lengkap: ${missing.join(", ")}`;
       return outcome;
     }
   } else if (!patientPayload) {
     outcome.stage = "check-nik";
     outcome.status = "error";
-    outcome.message = checkRes.body?.message || checkRes.error || `HTTP ${checkRes.status}`;
+    if (checkCode === 401) {
+      outcome.message = `[Cek NIK · HTTP 401] Sesi ASIK kedaluwarsa${checkErrText ? `: ${checkErrText}` : ""}. Silakan login ulang di ekstensi.`;
+    } else if (checkCode === 403) {
+      outcome.message = `[Cek NIK · HTTP 403] Ditolak server ASIK${checkErrText ? `: ${checkErrText}` : " (Forbidden)"}`;
+    } else if (checkCode === 408) {
+      outcome.message = `[Cek NIK · Timeout] ${checkErrText || "Server ASIK terlalu lama merespons."}`;
+    } else if (checkCode === 429) {
+      outcome.message = `[Cek NIK · HTTP 429] Terlalu banyak permintaan ke server ASIK (rate limit). Turunkan jumlah paralel atau beri jeda.`;
+    } else {
+      outcome.message = `[Cek NIK${checkCode ? ` · HTTP ${checkCode}` : ""}] ${checkErrText || "Gagal menghubungi server ASIK"}`;
+    }
     return outcome;
-  } else if (!patientPayload.phone_number) {
-    patientPayload = { ...patientPayload, phone_number: normalizePhone(row) };
+  } else {
+    patientPayload = {
+      ...patientPayload,
+      nik: patientPayload.nik || nik,
+      fullname: String(patientPayload.fullname ?? "").trim() || sanitizeName(row.nama ?? row.name ?? row.namalengkap ?? row.namapasien ?? ""),
+      birth_date: String(patientPayload.birth_date ?? "").trim() || parseBirthDateIso(row),
+      gender: String(patientPayload.gender ?? "").trim() || normalizeGender(row),
+      phone_number: String(patientPayload.phone_number ?? "").trim() || normalizePhone(row)
+    };
   }
 
-  const RETRY_CODES = [500, 422, 502, 503, 504];
+  reportStage("Validasi pra-pendaftaran...");
+  const RETRY_CODES = [0, 408, 500, 422, 502, 503, 504];
   let preRes;
   for (let attempt = 1; attempt <= 3; attempt++) {
+    if (attempt > 1) reportStage(`Validasi pra-pendaftaran (ulang ${attempt}/3)...`);
     preRes = await registerPre(tabId, ckgUser, patientPayload, screeningDate, wali);
     const code = Number(preRes.body?.statusCode ?? preRes.status ?? 0);
+    const preErr = String(preRes.error || "");
+    if (/kunci enkripsi ssi|kunci hpke|cookie _ctk/i.test(preErr)) break;
     if (!RETRY_CODES.includes(code)) break;
     if (attempt < 3) {
       await new Promise(r => setTimeout(r, 1000 * attempt));
@@ -772,12 +1073,23 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
   }
   if (!preData?.is_valid || validationCode !== "VALID") {
     const code = Number(preRes.body?.statusCode ?? preRes.status ?? 0);
-    const msg = preData?.reason || preRes.body?.data?.message || preRes.body?.message || preRes.error || `HTTP ${code}`;
+    const msg = preData?.reason || preRes.body?.data?.message || preRes.body?.message || preRes.error || (code ? `HTTP ${code}` : "Tidak ada respons dari server ASIK");
     outcome.stage = "register-pre";
     outcome.status = "error";
-    outcome.message = RETRY_CODES.includes(code)
-      ? `Server bermasalah (${code}) setelah 3x percobaan: ${msg}`
-      : `${msg}${validationCode ? ` | code: ${validationCode}` : ""}`;
+    if (code === 401) {
+      outcome.message = `[Pra-Daftar · HTTP 401] Sesi ASIK kedaluwarsa${msg ? `: ${msg}` : ""}. Silakan login ulang di ekstensi.`;
+    } else if (code === 403) {
+      outcome.message = `[Pra-Daftar · HTTP 403] Ditolak server ASIK${msg ? `: ${msg}` : " (Forbidden)"}`;
+    } else if (code === 429) {
+      outcome.message = `[Pra-Daftar · HTTP 429] Server ASIK membatasi permintaan (rate limit). Turunkan jumlah paralel.`;
+    } else if (RETRY_CODES.includes(code)) {
+      outcome.message =
+        code === 408 || code === 0
+          ? `[Pra-Daftar · Timeout] ${msg || "Server ASIK terlalu lama merespons setelah 3x percobaan."}`
+          : `[Pra-Daftar · HTTP ${code}] Server ASIK bermasalah setelah 3x percobaan: ${msg}`;
+    } else {
+      outcome.message = `[Pra-Daftar${code ? ` · HTTP ${code}` : ""}] ${msg}${validationCode ? ` (${validationCode})` : ""}`;
+    }
     return outcome;
   }
 
@@ -795,7 +1107,11 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
   const dDom = preData.detail?.domicile;
   const hasDetailDom = !!(dDom && (dDom.province_code || dDom.city_code || dDom.district_code || dDom.sub_district_code || dDom.address));
   const dJob = preData.detail?.job?.code ? preData.detail.job : patientPayload.job;
-  const dMarital = preData.detail?.marital_status?.code ? preData.detail.marital_status : patientPayload.marital_status;
+  const rawDetailMarital = preData.detail?.marital_status?.code ? preData.detail.marital_status : patientPayload.marital_status;
+  const normDetailMaritalCode = normalizeMaritalCode(rawDetailMarital?.code ?? rawDetailMarital ?? "");
+  const dMarital = normDetailMaritalCode
+    ? { ...(typeof rawDetailMarital === "object" && rawDetailMarital ? rawDetailMarital : {}), code: normDetailMaritalCode }
+    : rawDetailMarital;
 
   const finalPatient = preData.detail
     ? {
@@ -808,25 +1124,28 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
       }
     : patientPayload;
 
+  reportStage("Menyiapkan domisili & pekerjaan...");
   const resolvedJobCode = await resolveJobCode(
     tabId,
     finalPatient.job?.code || row.pekerjaan || row.job || "",
-    parseBool(row.is_school)
+    isSchool
   );
   finalPatient.job = { ...(finalPatient.job || {}), code: resolvedJobCode };
 
-  const patientSchool = parseBool(row.is_school)
-    ? await resolveSchoolPayload(tabId, ckgUser, row)
+  const patientSchool = isSchool
+    ? await resolveSchoolPayload(tabId, ckgUser, normalizedRow)
     : null;
 
-  const SUBMIT_RETRY_CODES = [422, 500];
+  reportStage("Mengirim pendaftaran CKG...");
+  const SUBMIT_RETRY_CODES = [0, 408, 422, 500];
   let regRes;
   let verifiedAfter500 = false;
 
   for (let attempt = 0; attempt <= 2; attempt++) {
+    if (attempt > 0) reportStage(`Mengirim pendaftaran CKG (ulang ${attempt + 1}/3)...`);
     regRes = await registerCkg(tabId, ckgUser, finalPatient, {
       screeningDate,
-      hasDisability: parseBool(row.has_disability),
+      hasDisability: parseDisabilityFlag(row),
       wali,
       patientSchool
     });
@@ -835,14 +1154,14 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
     if (attempt >= 2) break;
 
     await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-    if (code === 500) {
+    if (code === 500 || code === 408 || code === 0) {
       const verifyPre = await registerPre(tabId, ckgUser, finalPatient, screeningDate, wali);
       const vCode = verifyPre.body?.data?.validation_code;
       if (vCode === "ALREADY_SCREENED") {
         verifiedAfter500 = true;
         break;
       }
-      if (vCode !== "VALID") break;
+      if (vCode && vCode !== "VALID") break;
     }
   }
 
@@ -859,14 +1178,19 @@ export async function runPendaftaranApi(tabId, ckgUser, row, { dryRun = true } =
   if (!ok) {
     outcome.stage = "register-ckg";
     outcome.status = "error";
+    const errDetail = regRes.body?.data?.message || regRes.body?.message || regRes.error || (finalCode ? `HTTP ${finalCode}` : "Tidak ada respons dari server ASIK");
     if (finalCode === 401) {
-      outcome.message = "Sesi kedaluwarsa saat submit — CEK MANUAL apakah pasien ini sudah terdaftar sebelum mengulang.";
+      outcome.message = `[Submit Daftar · HTTP 401] Sesi kedaluwarsa saat submit${errDetail ? `: ${errDetail}` : ""} — cek manual apakah pasien sudah masuk sebelum mengulang.`;
+    } else if (finalCode === 403) {
+      outcome.message = `[Submit Daftar · HTTP 403] Ditolak server ASIK saat submit${errDetail ? `: ${errDetail}` : ""}`;
+    } else if (finalCode === 408) {
+      outcome.message = `[Submit Daftar · Timeout] ${errDetail}`;
+    } else if (finalCode === 429) {
+      outcome.message = `[Submit Daftar · HTTP 429] Rate limit server ASIK. Turunkan jumlah paralel.`;
     } else if (SUBMIT_RETRY_CODES.includes(finalCode)) {
-      outcome.message =
-        `Ditolak server (${finalCode}) setelah 2x percobaan ulang: ` +
-        (regRes.body?.data?.message || regRes.body?.message || "Gagal memproses permintaan ke server");
+      outcome.message = `[Submit Daftar · HTTP ${finalCode}] Ditolak server setelah 3x percobaan: ${errDetail}`;
     } else {
-      outcome.message = regRes.body?.data?.message || regRes.body?.message || regRes.error || `HTTP ${finalCode}`;
+      outcome.message = `[Submit Daftar${finalCode ? ` · HTTP ${finalCode}` : ""}] ${errDetail}`;
     }
     return outcome;
   }

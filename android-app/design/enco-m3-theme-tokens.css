@@ -1,0 +1,62 @@
+/* M3 Theme · Light */
+:root {
+  --m3-surface: #F5FBF8;
+  --m3-surfacelowest: #FFFFFF;
+  --m3-surfacelow: #EFF5F2;
+  --m3-surfacecontainer: #E9F0EC;
+  --m3-surfacehigh: #E3EAE6;
+  --m3-surfacehighest: #DDE4E0;
+  --m3-onsurface: #171D1B;
+  --m3-onsurfacevariant: #3F4946;
+  --m3-outline: #6F7975;
+  --m3-outlinevariant: #BFC9C4;
+  --m3-primary: #006B58;
+  --m3-onprimary: #FFFFFF;
+  --m3-primarycontainer: #9FF2DC;
+  --m3-onprimarycontainer: #002019;
+  --m3-secondarycontainer: #CFE9E0;
+  --m3-onsecondarycontainer: #0A201A;
+  --m3-tertiarycontainer: #CAE6FF;
+  --m3-ontertiarycontainer: #001E30;
+  --m3-success: #006E4B;
+  --m3-successcontainer: #C4F5DF;
+  --m3-onsuccesscontainer: #002114;
+  --m3-warning: #825500;
+  --m3-warningcontainer: #FFDEA8;
+  --m3-onwarningcontainer: #291800;
+  --m3-error: #BA1A1A;
+  --m3-errorcontainer: #FFDAD6;
+  --m3-onerrorcontainer: #410002;
+  --m3-scrim: rgba(0, 0, 0, 0.40);
+}
+/* M3 Theme · Dark */
+[data-m3-theme="Dark"] {
+  --m3-surface: #090D16;
+  --m3-surfacelowest: #060A12;
+  --m3-surfacelow: #0F172A;
+  --m3-surfacecontainer: #141F35;
+  --m3-surfacehigh: #1B2944;
+  --m3-surfacehighest: #233454;
+  --m3-onsurface: #E6EDF7;
+  --m3-onsurfacevariant: #9FB0C7;
+  --m3-outline: #64748B;
+  --m3-outlinevariant: #253752;
+  --m3-primary: #38BDF8;
+  --m3-onprimary: #003352;
+  --m3-primarycontainer: #004B75;
+  --m3-onprimarycontainer: #CAE6FF;
+  --m3-secondarycontainer: #18344B;
+  --m3-onsecondarycontainer: #CFE5F8;
+  --m3-tertiarycontainer: #0C3B30;
+  --m3-ontertiarycontainer: #A6F2DA;
+  --m3-success: #34D399;
+  --m3-successcontainer: #0B3829;
+  --m3-onsuccesscontainer: #B8F7DC;
+  --m3-warning: #FBBF24;
+  --m3-warningcontainer: #422C00;
+  --m3-onwarningcontainer: #FFDEA8;
+  --m3-error: #FFB4AB;
+  --m3-errorcontainer: #690005;
+  --m3-onerrorcontainer: #FFDAD6;
+  --m3-scrim: rgba(0, 0, 0, 0.72);
+}

@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "build": 8,
+  "installType": "nsis",
+  "exeUrl": "https://apk.enco.web.id/desktop/ENCO-Desktop-v1.0.0-Setup.exe?b=8",
+  "sha256": "3949511e19eba38de019693f97d6fb789ed604c5f4c7b51db3bd0a5354acbdb2",
+  "changelog": [
+    "Export hasil scan ke .xlsx sesuai template resmi (Sekolah & Umum per kategori umur/semua umur multi-sheet + filter JK)",
+    "Upload Excel di hasil scan Web ASIK (cocokkan Nama + Tanggal Lahir jika ganda) dengan prioritas isi Excel wajib terisi walau pengaturan OFF",
+    "Wajib pilih lokasi simpan setiap kali Download Template maupun Export XLSX di Desktop dan Android APK"
+  ],
+  "updatedAt": "2026-12-22T03:38:20.870Z"
+}

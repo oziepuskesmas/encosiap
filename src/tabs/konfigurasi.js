@@ -1,5 +1,6 @@
 import { invalidateRemoteConfigCache, warmRemoteConfigCache } from "../remoteConfig.js";
 import { getAiConfig, saveAiConfig, testAiConnection } from "../services/aiService.js";
+import { AGE_CATEGORIES, QUESTION_TOGGLES_KEY, getDefaultQuestionEnabled, isQuestionEnabled } from "../questionCatalog.js";
 
 export async function init() {
   const panel = document.getElementById("settings-panel");
@@ -50,35 +51,74 @@ export async function init() {
     }
   });
 
-  // ── Delay per form ────────────────────────────────────────
-  const fieldDelay = document.createElement("div");
-  fieldDelay.className = "field field--text";
+  const DELAY_OPTIONS = [
+    { value: "0.5", label: "0.5 detik" },
+    { value: "1", label: "1 detik" },
+    { value: "1.5", label: "1.5 detik" }
+  ];
 
-  const lblDelay = document.createElement("label");
-  lblDelay.className = "field__label";
-  lblDelay.setAttribute("for", "delay-per-form");
-  lblDelay.textContent = "Delay per form (detik)";
+  function normalizeDelayChoice(raw, fallback = "1") {
+    const n = parseFloat(raw);
+    if (!Number.isFinite(n) || n <= 0) return fallback;
+    if (n <= 0.75) return "0.5";
+    if (n <= 1.25) return "1";
+    return "1.5";
+  }
 
-  const inputDelay = document.createElement("input");
-  inputDelay.type = "number";
-  inputDelay.id = "delay-per-form";
-  inputDelay.className = "field__input";
-  inputDelay.min = "0";
-  inputDelay.step = "0.1";
-  inputDelay.value = "1.2";
+  function createDelaySelectField({ id, labelText, hintText, initialValue }) {
+    const field = document.createElement("div");
+    field.className = "field";
 
-  fieldDelay.appendChild(lblDelay);
-  fieldDelay.appendChild(inputDelay);
-  panel.appendChild(fieldDelay);
+    const lbl = document.createElement("label");
+    lbl.className = "field__label";
+    lbl.setAttribute("for", id);
+    lbl.textContent = labelText;
+    field.appendChild(lbl);
+
+    if (hintText) {
+      const hint = document.createElement("p");
+      hint.className = "field__hint";
+      hint.textContent = hintText;
+      field.appendChild(hint);
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "select__wrapper";
+
+    const select = document.createElement("select");
+    select.id = id;
+    select.className = "field__select";
+    for (const optData of DELAY_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = optData.value;
+      opt.textContent = optData.label;
+      if (optData.value === initialValue) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.value = initialValue;
+
+    const arrow = document.createElement("span");
+    arrow.className = "select__arrow";
+    arrow.textContent = "▾";
+
+    wrap.appendChild(select);
+    wrap.appendChild(arrow);
+    field.appendChild(wrap);
+    panel.appendChild(field);
+    return select;
+  }
 
   const { ckg_config: savedConfig, ckg_ranges: savedRanges } = await chrome.storage.local.get([
     "ckg_config",
     "ckg_ranges"
   ]);
 
-  if (savedConfig?.delay != null) {
-    inputDelay.value = savedConfig.delay;
-  }
+  // ── Delay per form ────────────────────────────────────────
+  const inputDelay = createDelaySelectField({
+    id: "delay-per-form",
+    labelText: "Delay per form (detik)",
+    initialValue: normalizeDelayChoice(savedConfig?.delay, "1")
+  });
 
   // ── Testing mode toggle ───────────────────────────────────
   const fieldTest = document.createElement("div");
@@ -133,43 +173,676 @@ export async function init() {
 
   inputFillNakesSkrining.checked = savedConfig?.fillNakesSkrining === true;
 
-  // ── Delay otomasi pendaftaran ─────────────────────────────
-  const fieldPendaftaran = document.createElement("div");
-  fieldPendaftaran.className = "field field--text";
-
-  const lblPendaftaran = document.createElement("label");
-  lblPendaftaran.className = "field__label";
-  lblPendaftaran.setAttribute("for", "pendaftaran-delay");
-  lblPendaftaran.textContent = "Delay otomasi pendaftaran (detik)";
-
-  const hintPendaftaran = document.createElement("p");
-  hintPendaftaran.className = "field__hint";
-  hintPendaftaran.textContent = "Tambah jeda antar langkah jika koneksi lambat. Default: 1";
-
-  const inputPendaftaran = document.createElement("input");
-  inputPendaftaran.type = "number";
-  inputPendaftaran.id = "pendaftaran-delay";
-  inputPendaftaran.className = "field__input";
-  inputPendaftaran.min = "0.5";
-  inputPendaftaran.max = "10";
-  inputPendaftaran.step = "0.5";
-  inputPendaftaran.value = "1";
-
-  fieldPendaftaran.appendChild(lblPendaftaran);
-  fieldPendaftaran.appendChild(hintPendaftaran);
-  fieldPendaftaran.appendChild(inputPendaftaran);
-  panel.appendChild(fieldPendaftaran);
-
-  if (savedConfig?.pendaftaranDelay != null) {
-    inputPendaftaran.value = savedConfig.pendaftaranDelay;
+  // ── Sub-Menu: Kelola Pertanyaan CKG (ON/OFF per kode PPM) ─
+  function ensureQuestionCatalogStyles() {
+    if (document.getElementById("enco-qcatalog-styles")) return;
+    const style = document.createElement("style");
+    style.id = "enco-qcatalog-styles";
+    style.textContent = `
+      .qc-entry-card {
+        margin: 8px 0 12px;
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(15, 23, 42, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        box-sizing: border-box;
+      }
+      .qc-entry-info {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1;
+      }
+      .qc-entry-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text-primary, #f8fafc);
+        line-height: 1.3;
+      }
+      .qc-entry-sub {
+        font-size: 11px;
+        color: #94a3b8;
+        line-height: 1.3;
+      }
+      #enco-qcatalog-overlay,
+      #enco-qcatalog-overlay * {
+        box-sizing: border-box;
+      }
+      #enco-qcatalog-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background: rgba(2, 6, 23, 0.8);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+      }
+      .qc-modal {
+        width: 100%;
+        max-width: 520px;
+        max-height: 88vh;
+        display: flex;
+        flex-direction: column;
+        background: #0f172a;
+        color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        border-radius: 16px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+        overflow: hidden;
+      }
+      .qc-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        background: #111c33;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        flex-shrink: 0;
+      }
+      .qc-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: #f8fafc;
+        line-height: 1.25;
+      }
+      .qc-counter {
+        font-size: 11px;
+        color: #94a3b8;
+        margin-top: 2px;
+      }
+      .qc-close-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: rgba(30, 41, 59, 0.85);
+        color: #cbd5e1;
+        font-size: 18px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        padding: 0;
+      }
+      .qc-toolbar {
+        padding: 12px 14px;
+        background: #0b1324;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        flex-shrink: 0;
+      }
+      .qc-note {
+        font-size: 11px;
+        color: #7dd3fc;
+        background: rgba(14, 165, 233, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 9px;
+        padding: 7px 10px;
+        line-height: 1.4;
+      }
+      .qc-select,
+      .qc-search {
+        width: 100%;
+        height: 36px;
+        border-radius: 9px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 0 11px;
+        font-size: 12px;
+        font-family: inherit;
+        outline: none;
+        margin: 0;
+      }
+      .qc-select:focus,
+      .qc-search:focus {
+        border-color: #38bdf8;
+      }
+      .qc-seg-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .qc-src-btn {
+        height: 31px;
+        border-radius: 8px;
+        border: 1px solid #334155;
+        background: #162238;
+        color: #cbd5e1;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        padding: 0;
+      }
+      .qc-src-btn.is-active {
+        border-color: #38bdf8;
+        background: rgba(56, 189, 248, 0.2);
+        color: #e0f2fe;
+      }
+      .qc-bulk-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .qc-bulk-btn {
+        height: 31px;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0 8px;
+      }
+      .qc-bulk-btn--on {
+        border: 1px solid rgba(16, 185, 129, 0.42);
+        background: rgba(16, 185, 129, 0.14);
+        color: #6ee7b7;
+      }
+      .qc-bulk-btn--off {
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        background: rgba(248, 113, 113, 0.12);
+        color: #fca5a5;
+      }
+      .qc-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 12px 14px 18px;
+        display: block;
+      }
+      .qc-card {
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 12px;
+        background: #111c33;
+        overflow: hidden;
+        margin-bottom: 12px;
+        flex-shrink: 0;
+      }
+      .qc-card:last-child {
+        margin-bottom: 0;
+      }
+      .qc-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        background: rgba(30, 41, 59, 0.72);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      }
+      .qc-card-meta {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .qc-card-tags {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .qc-cat-tag {
+        font-size: 9.5px;
+        color: #94a3b8;
+        font-weight: 500;
+      }
+      .qc-src-tag {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 999px;
+      }
+      .qc-src-tag--mandiri {
+        background: rgba(56, 189, 248, 0.16);
+        color: #7dd3fc;
+      }
+      .qc-src-tag--nakes {
+        background: rgba(167, 139, 250, 0.18);
+        color: #c4b5fd;
+      }
+      .qc-form-name {
+        font-size: 12px;
+        font-weight: 700;
+        color: #f8fafc;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+      .qc-card-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .qc-mini-btn {
+        height: 24px;
+        min-width: 34px;
+        padding: 0 7px;
+        border-radius: 6px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .qc-mini-btn--on {
+        border: 1px solid rgba(16, 185, 129, 0.42);
+        background: rgba(16, 185, 129, 0.14);
+        color: #6ee7b7;
+      }
+      .qc-mini-btn--off {
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        background: rgba(248, 113, 113, 0.12);
+        color: #fca5a5;
+      }
+      .qc-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        margin: 0;
+        width: 100%;
+        cursor: pointer;
+        border-top: 1px solid rgba(148, 163, 184, 0.1);
+        transition: background 0.14s ease;
+      }
+      .qc-row:first-child {
+        border-top: 0;
+      }
+      .qc-row:hover {
+        background: rgba(30, 41, 59, 0.38);
+      }
+      .qc-row-left {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .qc-badges {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      .qc-code-badge {
+        font-size: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: rgba(56, 189, 248, 0.14);
+        color: #7dd3fc;
+      }
+      .qc-req-badge {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+      .qc-req-badge--req {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fcd34d;
+      }
+      .qc-req-badge--opt {
+        background: rgba(148, 163, 184, 0.14);
+        color: #94a3b8;
+      }
+      .qc-qtext {
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: #e2e8f0;
+        overflow-wrap: anywhere;
+      }
+      .qc-qtext.is-off {
+        color: #64748b;
+      }
+      .qc-switch {
+        position: relative;
+        width: 64px;
+        height: 28px;
+        flex-shrink: 0;
+        display: inline-block;
+      }
+      .qc-switch input {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        cursor: pointer;
+        z-index: 3;
+      }
+      .qc-slider {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: #dc2626;
+        border: 2px solid rgba(255, 255, 255, 0.72);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+        transition: background 0.2s ease, border-color 0.2s ease;
+        pointer-events: none;
+        display: flex;
+        align-items: center;
+      }
+      .qc-slider::after {
+        content: "OFF";
+        position: absolute;
+        right: 9px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #ffffff;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        line-height: 1;
+      }
+      .qc-slider::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        background: #ffffff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 2;
+      }
+      .qc-switch input:checked + .qc-slider {
+        background: #16a34a;
+        border-color: rgba(255, 255, 255, 0.8);
+      }
+      .qc-switch input:checked + .qc-slider::after {
+        content: "ON";
+        left: 11px;
+        right: auto;
+      }
+      .qc-switch input:checked + .qc-slider::before {
+        transform: translateX(36px);
+      }
+      .qc-empty {
+        text-align: center;
+        color: #94a3b8;
+        font-size: 12px;
+        padding: 28px 12px;
+      }
+    `;
+    document.head.appendChild(style);
   }
+  ensureQuestionCatalogStyles();
+
+  const qCatalogBox = document.createElement("div");
+  qCatalogBox.className = "qc-entry-card";
+
+  const qCatalogInfo = document.createElement("div");
+  qCatalogInfo.className = "qc-entry-info";
+  const qCatalogTitle = document.createElement("strong");
+  qCatalogTitle.className = "qc-entry-title";
+  qCatalogTitle.textContent = "Kelola Pertanyaan CKG";
+  const qCatalogSub = document.createElement("span");
+  qCatalogSub.className = "qc-entry-sub";
+  qCatalogInfo.appendChild(qCatalogTitle);
+  qCatalogInfo.appendChild(qCatalogSub);
+
+  const btnOpenQCatalog = document.createElement("button");
+  btnOpenQCatalog.type = "button";
+  btnOpenQCatalog.id = "btn-open-question-catalog";
+  btnOpenQCatalog.className = "btn btn--secondary";
+  btnOpenQCatalog.style.cssText = "height: 32px; padding: 0 12px; font-size: 11.5px; flex-shrink: 0; white-space: nowrap;";
+  btnOpenQCatalog.textContent = "Atur Pertanyaan";
+
+  qCatalogBox.appendChild(qCatalogInfo);
+  qCatalogBox.appendChild(btnOpenQCatalog);
+  panel.appendChild(qCatalogBox);
+
+  let questionToggles = {};
+  try {
+    const tRes = await chrome.storage.local.get(QUESTION_TOGGLES_KEY);
+    if (tRes && typeof tRes[QUESTION_TOGGLES_KEY] === "object" && tRes[QUESTION_TOGGLES_KEY]) {
+      questionToggles = { ...tRes[QUESTION_TOGGLES_KEY] };
+    }
+  } catch (_) {}
+
+  function countActiveQuestions() {
+    const codeSourceMap = new Map();
+    for (const cat of AGE_CATEGORIES) {
+      for (const form of cat.forms) {
+        for (const item of form.questions) {
+          const prev = codeSourceMap.get(item.code);
+          if (!prev || form.source === "Mandiri") {
+            codeSourceMap.set(item.code, form.source);
+          }
+        }
+      }
+    }
+    let onCount = 0;
+    for (const [code, src] of codeSourceMap.entries()) {
+      if (isQuestionEnabled(code, questionToggles, src)) onCount++;
+    }
+    return { onCount, total: codeSourceMap.size };
+  }
+
+  function updateQCatalogSummary() {
+    const { onCount, total } = countActiveQuestions();
+    qCatalogSub.textContent = `${onCount}/${total} ON · Mandiri ON, Nakes OFF (kecuali Gizi/Antro)`;
+  }
+  updateQCatalogSummary();
+
+  async function saveQuestionToggles() {
+    await chrome.storage.local.set({ [QUESTION_TOGGLES_KEY]: questionToggles }).catch(() => {});
+    updateQCatalogSummary();
+  }
+
+  function openQuestionCatalogModal() {
+    ensureQuestionCatalogStyles();
+    const existing = document.getElementById("enco-qcatalog-overlay");
+    if (existing) existing.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-qcatalog-overlay";
+
+    const modal = document.createElement("div");
+    modal.className = "qc-modal";
+
+    modal.innerHTML = `
+      <div class="qc-header">
+        <div>
+          <div class="qc-title">Kelola Pertanyaan CKG</div>
+          <div id="qc-counter" class="qc-counter"></div>
+        </div>
+        <button type="button" id="qc-close" class="qc-close-btn" aria-label="Tutup">×</button>
+      </div>
+      <div class="qc-toolbar">
+        <div class="qc-note">
+          <strong>OFF</strong> = pertanyaan dilewati otomatis. Jika data pertanyaan ada di <strong>Excel</strong>, bot tetap wajib mengisi sesuai Excel.
+        </div>
+        <select id="qc-age-select" class="qc-select">
+          <option value="ALL">Semua Kategori Usia</option>
+          ${AGE_CATEGORIES.map(c => `<option value="${c.id}">${c.label}</option>`).join("")}
+        </select>
+        <input id="qc-search" type="search" class="qc-search" placeholder="Cari nama form / pertanyaan..." />
+        <div class="qc-seg-row">
+          <button type="button" class="qc-src-btn is-active" data-src="ALL">Semua</button>
+          <button type="button" class="qc-src-btn" data-src="Mandiri">Mandiri</button>
+          <button type="button" class="qc-src-btn" data-src="Nakes">Nakes</button>
+        </div>
+      </div>
+      <div id="qc-list" class="qc-list"></div>
+    `;
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    const ageSelect = modal.querySelector("#qc-age-select");
+    const searchInput = modal.querySelector("#qc-search");
+    const listEl = modal.querySelector("#qc-list");
+    const counterEl = modal.querySelector("#qc-counter");
+    const srcBtns = Array.from(modal.querySelectorAll(".qc-src-btn"));
+    let activeSrc = "ALL";
+
+    const close = () => overlay.remove();
+    modal.querySelector("#qc-close").addEventListener("click", close);
+    overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
+
+    function getFilteredForms() {
+      const catId = ageSelect.value;
+      const q = searchInput.value.trim().toLowerCase();
+      const cats = catId === "ALL" ? AGE_CATEGORIES : AGE_CATEGORIES.filter(c => c.id === catId);
+      const groups = [];
+      for (const cat of cats) {
+        for (const form of cat.forms) {
+          if (activeSrc !== "ALL" && form.source !== activeSrc) continue;
+          const formMatches = q && form.name.toLowerCase().includes(q);
+          const matchedQs = form.questions.filter(item => {
+            if (!q || formMatches) return true;
+            return item.code.toLowerCase().includes(q) || item.text.toLowerCase().includes(q);
+          });
+          if (matchedQs.length > 0) {
+            groups.push({ catLabel: cat.label, form, questions: matchedQs });
+          }
+        }
+      }
+      return groups;
+    }
+
+    function updateCounter() {
+      const { onCount, total } = countActiveQuestions();
+      counterEl.textContent = `${onCount}/${total} ON · Mandiri ON, Nakes OFF (kecuali Gizi/Antro)`;
+    }
+
+    function renderCatalog() {
+      updateCounter();
+      const groups = getFilteredForms();
+      if (!groups.length) {
+        listEl.innerHTML = `<div class="qc-empty">Tidak ada pertanyaan yang cocok dengan filter.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      for (const g of groups) {
+        const card = document.createElement("div");
+        card.className = "qc-card";
+
+        const head = document.createElement("div");
+        head.className = "qc-card-head";
+
+        const headLeft = document.createElement("div");
+        headLeft.className = "qc-card-meta";
+
+        const tagsRow = document.createElement("div");
+        tagsRow.className = "qc-card-tags";
+        const catSpan = document.createElement("span");
+        catSpan.className = "qc-cat-tag";
+        catSpan.textContent = g.catLabel;
+        const srcTag = document.createElement("span");
+        srcTag.className = `qc-src-tag ${g.form.source === "Mandiri" ? "qc-src-tag--mandiri" : "qc-src-tag--nakes"}`;
+        srcTag.textContent = g.form.source;
+        tagsRow.appendChild(catSpan);
+        tagsRow.appendChild(srcTag);
+
+        const formSpan = document.createElement("strong");
+        formSpan.className = "qc-form-name";
+        formSpan.textContent = g.form.name;
+        headLeft.appendChild(tagsRow);
+        headLeft.appendChild(formSpan);
+
+        head.appendChild(headLeft);
+        card.appendChild(head);
+
+        const rowsWrap = document.createElement("div");
+        g.questions.forEach((item) => {
+          const isOn = isQuestionEnabled(item.code, questionToggles, g.form.source);
+          const row = document.createElement("label");
+          row.className = "qc-row";
+
+          const left = document.createElement("div");
+          left.className = "qc-row-left";
+
+          const txt = document.createElement("span");
+          txt.className = `qc-qtext${isOn ? "" : " is-off"}`;
+          txt.textContent = item.text;
+          left.appendChild(txt);
+
+          const switchWrap = document.createElement("span");
+          switchWrap.className = "qc-switch";
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.checked = isOn;
+          chk.dataset.qcode = item.code;
+          const slider = document.createElement("span");
+          slider.className = "qc-slider";
+          switchWrap.appendChild(chk);
+          switchWrap.appendChild(slider);
+
+          chk.addEventListener("change", async () => {
+            const defaultOn = getDefaultQuestionEnabled(item.code, g.form.source);
+            if (chk.checked === defaultOn) {
+              delete questionToggles[item.code];
+            } else {
+              questionToggles[item.code] = chk.checked;
+            }
+            await saveQuestionToggles();
+            updateCounter();
+            listEl.querySelectorAll(`input[data-qcode="${item.code}"]`).forEach(el => {
+              el.checked = chk.checked;
+              const qText = el.closest(".qc-row")?.querySelector(".qc-qtext");
+              if (qText) qText.classList.toggle("is-off", !chk.checked);
+            });
+          });
+
+          row.appendChild(left);
+          row.appendChild(switchWrap);
+          rowsWrap.appendChild(row);
+        });
+        card.appendChild(rowsWrap);
+        listEl.appendChild(card);
+      }
+    }
+
+    ageSelect.addEventListener("change", renderCatalog);
+    searchInput.addEventListener("input", renderCatalog);
+    srcBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeSrc = btn.dataset.src;
+        srcBtns.forEach(b => b.classList.toggle("is-active", b === btn));
+        renderCatalog();
+      });
+    });
+
+    renderCatalog();
+  }
+
+  btnOpenQCatalog.addEventListener("click", openQuestionCatalogModal);
+
+  // ── Delay otomasi pendaftaran ─────────────────────────────
+  const inputPendaftaran = createDelaySelectField({
+    id: "pendaftaran-delay",
+    labelText: "Delay otomasi pendaftaran (detik)",
+    hintText: "Tambah jeda antar langkah jika koneksi lambat. Default: 1",
+    initialValue: normalizeDelayChoice(savedConfig?.pendaftaranDelay, "1")
+  });
 
   async function saveBaseConfig() {
     const { ckg_config: cur = {} } = await chrome.storage.local.get("ckg_config");
     await chrome.storage.local.set({
       ckg_config: {
         ...cur,
-        delay: parseFloat(inputDelay.value) || 1.2,
+        delay: parseFloat(inputDelay.value) || 1,
         testMode: inputTest.checked,
         fillNakesSkrining: inputFillNakesSkrining.checked,
         pendaftaranDelay: parseFloat(inputPendaftaran.value) || 1
@@ -314,21 +987,24 @@ export async function init() {
     }
   });
 
-  // ── AI Smart Assistant (Gemini) Section ───────────────────
+  // ── AI Smart Assistant (Gemini) Section (Admin & Superadmin Only) ──
+  const aiSectionWrap = document.createElement("div");
+  aiSectionWrap.className = "ai-admin-only-feature";
+
   const divAi = document.createElement("hr");
   divAi.className = "form__divider";
-  panel.appendChild(divAi);
+  aiSectionWrap.appendChild(divAi);
 
   const headingAi = document.createElement("p");
   headingAi.className = "range-section__heading";
   headingAi.textContent = "🤖 AI Smart Assistant (Gemini)";
-  panel.appendChild(headingAi);
+  aiSectionWrap.appendChild(headingAi);
 
   const hintAi = document.createElement("p");
   hintAi.className = "field__hint";
   hintAi.style.marginTop = "0";
   hintAi.textContent = "Membaca & memetakan file Excel secara cerdas tanpa harus mengikuti template baku (Zero-Template Ingestion).";
-  panel.appendChild(hintAi);
+  aiSectionWrap.appendChild(hintAi);
 
   // Toggle AI
   const fieldAiToggle = document.createElement("div");
@@ -346,11 +1022,11 @@ export async function init() {
 
   fieldAiToggle.appendChild(inputAiToggle);
   fieldAiToggle.appendChild(lblAiToggle);
-  panel.appendChild(fieldAiToggle);
+  aiSectionWrap.appendChild(fieldAiToggle);
 
   // Input API Key
   const fieldAiKey = document.createElement("div");
-  fieldAiKey.className = "field field--text superadmin-only-feature";
+  fieldAiKey.className = "field field--text";
   fieldAiKey.style.marginTop = "6px";
 
   const lblAiKey = document.createElement("label");
@@ -366,11 +1042,11 @@ export async function init() {
 
   fieldAiKey.appendChild(lblAiKey);
   fieldAiKey.appendChild(inputAiKey);
-  panel.appendChild(fieldAiKey);
+  aiSectionWrap.appendChild(fieldAiKey);
 
   // Test AI Button & Feedback Hint
   const fieldAiAction = document.createElement("div");
-  fieldAiAction.className = "field field--button superadmin-only-feature";
+  fieldAiAction.className = "field field--button";
   fieldAiAction.style.marginTop = "6px";
 
   const btnAiTest = document.createElement("button");
@@ -385,7 +1061,8 @@ export async function init() {
 
   fieldAiAction.appendChild(btnAiTest);
   fieldAiAction.appendChild(hintAiFeedback);
-  panel.appendChild(fieldAiAction);
+  aiSectionWrap.appendChild(fieldAiAction);
+  panel.appendChild(aiSectionWrap);
 
   // Load saved AI config
   getAiConfig().then(cfg => {
@@ -584,7 +1261,7 @@ export async function init() {
   return {
     getDelay() {
       const val = parseFloat(inputDelay.value);
-      return Number.isFinite(val) && val >= 0 ? Math.round(val * 1000) : 300;
+      return Number.isFinite(val) && val > 0 ? Math.round(val * 1000) : 1000;
     },
     getPendaftaranDelay() {
       const val = parseFloat(inputPendaftaran.value);

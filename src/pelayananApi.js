@@ -2,7 +2,8 @@ import * as SurveyImport from "./lib/survey.core.min.js";
 import { postWithAuthRetry } from "./pendaftaranApi.js";
 import { recordToFieldRules } from "./pelayananFormHelper.js";
 import { getLocalTodayIso, getLocalDateOffsetIso } from "./services/dateUtils.js";
-import { isSkriningFormTitle, isSkriningQuestionMatch } from "./skriningConfig.js";
+import { isSkriningFormTitle, isSkriningQuestionMatch, isAnthropometryQuestion } from "./skriningConfig.js";
+import { QUESTION_TOGGLES_KEY, DEFAULT_ON_QUESTION_CODES } from "./questionCatalog.js";
 
 export const DETAIL_SCREENING_URL = "/api/pkg/ssi/detail-screening-ssi";
 const LIST_KUNJUNGAN_UMUM_URL = "/api/pkg/ssi/list-kunjungan-umum";
@@ -39,8 +40,56 @@ const RADIO_AUTO_FALLBACK = [
 let cachedCryptoConfig = null;
 let cachedCryptoPromise = null;
 let global429CooldownUntil = 0;
+const resolvedFormTitles = new Map();
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function isRawFormCode(text) {
+  return /^FRM\d+$/i.test(String(text || "").trim());
+}
+
+function extractFormTitleFromJson(formData, item) {
+  try {
+    const fj = typeof formData?.form_json === "string"
+      ? JSON.parse(formData.form_json)
+      : formData?.form_json;
+    const candidate = String(
+      fj?.title ||
+      fj?.pages?.[0]?.title ||
+      formData?.form_name ||
+      formData?.form_title ||
+      formData?.title ||
+      formData?.name ||
+      ""
+    ).trim();
+    if (candidate && !isRawFormCode(candidate)) return candidate;
+  } catch (_) {}
+  const rawName = String(item?.name || "").trim();
+  if (rawName && !isRawFormCode(rawName)) return rawName;
+  const layananName = String(item?.layananName || "").trim();
+  if (layananName) return layananName;
+  return "Formulir Pemeriksaan";
+}
+
+const sleep = (ms, signal = null) => {
+  if (!ms || ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      if (signal && typeof signal.removeEventListener === "function") {
+        signal.removeEventListener("abort", onAbort);
+      }
+      resolve();
+    }, ms);
+    if (signal && typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+};
+
+const FORM_TRANSIENT_STATUSES = new Set([408, 500, 502, 503, 504, 520, 522, 524]);
 
 const SSI_TRANSIENT_STATUSES = new Set([0, 429, 500, 502, 503, 504]);
 
@@ -114,7 +163,14 @@ async function loadFormCryptoConfig() {
     let basicAuth = FALLBACK_BASIC_AUTH;
 
     try {
-      const htmlResp = await fetch(`${FORM_BASE_URL}/skrining-form/test`, { cache: "no-store" });
+      const cfgCtrl = new AbortController();
+      const cfgTimer = setTimeout(() => cfgCtrl.abort(), 8000);
+      let htmlResp;
+      try {
+        htmlResp = await fetch(`${FORM_BASE_URL}/skrining-form/test`, { cache: "no-store", signal: cfgCtrl.signal });
+      } finally {
+        clearTimeout(cfgTimer);
+      }
       if (htmlResp.ok) {
         const html = await htmlResp.text();
         const chunkMatches = [...new Set([...html.matchAll(/\/_next\/static\/chunks\/[^"']+\.js/g)].map(m => m[0]))];
@@ -123,7 +179,14 @@ async function loadFormCryptoConfig() {
             continue;
           }
           try {
-            const jsResp = await fetch(`${FORM_BASE_URL}${chunkPath}`);
+            const jsCtrl = new AbortController();
+            const jsTimer = setTimeout(() => jsCtrl.abort(), 6000);
+            let jsResp;
+            try {
+              jsResp = await fetch(`${FORM_BASE_URL}${chunkPath}`, { signal: jsCtrl.signal });
+            } finally {
+              clearTimeout(jsTimer);
+            }
             if (!jsResp.ok) continue;
             const jsText = await jsResp.text();
             if (!jsText.includes("crpto-service-web") && !jsText.includes("KEYSET_STRING")) continue;
@@ -246,26 +309,74 @@ async function unwrapFormResponse(json) {
 }
 
 /**
- * Kirim request POST terenkripsi Tink ke form.kemkes.go.id dengan proteksi backoff 429.
+ * Kirim request POST terenkripsi Tink ke form.kemkes.go.id dengan proteksi
+ * timeout per-request, retry jaringan/5xx, backoff 429, dan pembatalan via signal.
  */
-export async function formApiPost(url, payloadObj, { maxRetries = 3 } = {}) {
+export async function formApiPost(url, payloadObj, { maxRetries = 3, timeoutMs = 25000, signal = null, onStatus = null } = {}) {
   const cfg = await loadFormCryptoConfig();
   const ciphertext = await tinkEncrypt(payloadObj);
 
+  const makeAbortError = () => {
+    const err = new Error("Proses dibatalkan oleh pengguna");
+    err.name = "AbortError";
+    return err;
+  };
+
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+    if (signal?.aborted) throw makeAbortError();
+
     const remainingCooldown = global429CooldownUntil - Date.now();
     if (remainingCooldown > 0) {
-      await sleep(remainingCooldown);
+      if (typeof onStatus === "function") {
+        try { onStatus(`Menunggu batas server (${Math.ceil(remainingCooldown / 1000)} dtk)...`); } catch (_) {}
+      }
+      await sleep(remainingCooldown, signal);
+      if (signal?.aborted) throw makeAbortError();
     }
 
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: cfg.basicAuth
-      },
-      body: JSON.stringify({ ciphertext })
-    });
+    const reqCtrl = new AbortController();
+    let timedOut = false;
+    const onExtAbort = () => reqCtrl.abort();
+    if (signal && typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", onExtAbort, { once: true });
+    }
+    const reqTimer = setTimeout(() => {
+      timedOut = true;
+      reqCtrl.abort();
+    }, Math.max(5000, Number(timeoutMs) || 25000));
+
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: cfg.basicAuth
+        },
+        body: JSON.stringify({ ciphertext }),
+        signal: reqCtrl.signal
+      });
+    } catch (fetchErr) {
+      if (signal?.aborted) throw makeAbortError();
+      const reason = timedOut
+        ? `Timeout > ${Math.round(timeoutMs / 1000)} dtk`
+        : (fetchErr?.message || String(fetchErr));
+      if (attempt > maxRetries) {
+        throw new Error(`Koneksi form.kemkes.go.id gagal setelah ${maxRetries}x retry: ${reason}`);
+      }
+      const waitMs = 1500 * attempt;
+      if (typeof onStatus === "function") {
+        try { onStatus(`Koneksi lambat, ulang ${attempt}/${maxRetries}...`); } catch (_) {}
+      }
+      console.warn(`[pelayananApi] formApiPost network error (${reason}), retry ${attempt}/${maxRetries} dalam ${waitMs}ms`);
+      await sleep(waitMs, signal);
+      continue;
+    } finally {
+      clearTimeout(reqTimer);
+      if (signal && typeof signal.removeEventListener === "function") {
+        signal.removeEventListener("abort", onExtAbort);
+      }
+    }
 
     if (resp.status === 429) {
       if (attempt > maxRetries) {
@@ -273,8 +384,21 @@ export async function formApiPost(url, payloadObj, { maxRetries = 3 } = {}) {
       }
       const waitMs = 15000 * attempt;
       global429CooldownUntil = Math.max(global429CooldownUntil, Date.now() + waitMs);
+      if (typeof onStatus === "function") {
+        try { onStatus(`Batas server 429, jeda ${Math.round(waitMs / 1000)} dtk (${attempt}/${maxRetries})...`); } catch (_) {}
+      }
       console.warn(`[pelayananApi] HTTP 429 pada ${url}, global cooldown ${waitMs}ms (attempt ${attempt}/${maxRetries})`);
-      await sleep(waitMs);
+      await sleep(waitMs, signal);
+      continue;
+    }
+
+    if (FORM_TRANSIENT_STATUSES.has(resp.status) && attempt <= maxRetries) {
+      const waitMs = 2000 * attempt;
+      if (typeof onStatus === "function") {
+        try { onStatus(`Server form HTTP ${resp.status}, ulang ${attempt}/${maxRetries}...`); } catch (_) {}
+      }
+      console.warn(`[pelayananApi] HTTP ${resp.status} pada ${url}, retry ${attempt}/${maxRetries} dalam ${waitMs}ms`);
+      await sleep(waitMs, signal);
       continue;
     }
 
@@ -328,9 +452,16 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
     isNakes = false,
     fillNakesSkrining = false,
     skipSkriningWithoutExcel = undefined,
+    questionToggles = null,
+    disabledQuestionCodes = null,
     formTitle = "",
     layananName = ""
   } = options || {};
+  const toggleMap = questionToggles && typeof questionToggles === "object" ? questionToggles : {};
+  const hasExplicitToggleMap = questionToggles && typeof questionToggles === "object";
+  const disabledCodeSet = disabledQuestionCodes instanceof Set
+    ? disabledQuestionCodes
+    : new Set(Array.isArray(disabledQuestionCodes) ? disabledQuestionCodes.map(c => String(c || "").trim().toUpperCase()).filter(Boolean) : []);
   const shouldSkipNakesSkrining =
     isNakes && (skipSkriningWithoutExcel !== undefined ? !!skipSkriningWithoutExcel : !fillNakesSkrining);
 
@@ -353,6 +484,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
   const processed = new Set();
   const isSkriningForm = isSkriningFormTitle(formTitle, layananName);
   const skippedSkriningQuestions = [];
+  const skippedDisabledQuestions = [];
   let filledNonSkriningCount = 0;
   let filledFromExcelCount = 0;
 
@@ -385,9 +517,31 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 
       let matchedRule = compatibleRules.find(r => r.fromExcel === true) || compatibleRules[0] || null;
 
+      // Cek pengaturan ON/OFF pertanyaan per kode PPM:
+      // - Ada di Excel -> selalu wajib diisi
+      // - Mandiri -> default ON semua
+      // - Nakes -> default OFF kecuali Gizi/Antropometri
+      const cleanQCode = String(q.name || "").replace(/\|[^|]+$/, "").trim().toUpperCase();
+      const isAnthro = isAnthropometryQuestion(q.name, q.title || "");
+      const isEnabledByToggle = hasExplicitToggleMap
+        ? (
+            Object.prototype.hasOwnProperty.call(toggleMap, cleanQCode)
+              ? toggleMap[cleanQCode] === true
+              : (!isNakes || isAnthro || DEFAULT_ON_QUESTION_CODES.has(cleanQCode))
+          )
+        : !disabledCodeSet.has(cleanQCode);
+      if (matchedRule?.fromExcel !== true && cleanQCode && !isEnabledByToggle) {
+        skippedDisabledQuestions.push({
+          name: q.name,
+          title: q.title || q.name,
+          isRequired: !!q.isRequired
+        });
+        continue;
+      }
+
       // Khusus Pelayanan oleh Nakes: saat pengaturan skrining OFF (default),
       // semua pertanyaan yang mengandung "skrining" di semua usia dilewati.
-      if (shouldSkipNakesSkrining && isSkriningQuestion) {
+      if (matchedRule?.fromExcel !== true && shouldSkipNakesSkrining && isSkriningQuestion) {
         skippedSkriningQuestions.push({
           name: q.name,
           title: q.title || q.name,
@@ -473,6 +627,7 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
   }
 
   const hasRequiredSkippedSkrining = skippedSkriningQuestions.some(s => s.isRequired);
+  const hasRequiredSkippedDisabled = skippedDisabledQuestions.some(s => s.isRequired);
 
   return {
     formResult: { ...(survey.data || {}) },
@@ -480,6 +635,8 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
     isSkriningForm,
     skippedSkriningQuestions,
     hasRequiredSkippedSkrining,
+    skippedDisabledQuestions,
+    hasRequiredSkippedDisabled,
     filledNonSkriningCount,
     filledFromExcelCount
   };
@@ -488,9 +645,10 @@ export function mapFieldRulesToFormResult(formJson, existingResult = null, field
 export async function resolveRegId(tabId, { regId, ticketNumber, nik, faskesCode, userId = "", isSchool = false, screeningDate } = {}) {
   if (regId) return regId;
   const endpoint = isSchool ? LIST_KUNJUNGAN_SEKOLAH_URL : LIST_KUNJUNGAN_UMUM_URL;
-  const today = screeningDate || getLocalTodayIso();
+  const today = getLocalTodayIso();
+  const targetDate = screeningDate || today;
 
-  const buildPayload = (useNikFallback = false) => {
+  const buildPayload = (useNikFallback = false, startDate = targetDate, endDate = targetDate) => {
     if (isSchool) {
       return {
         user_id: userId || "",
@@ -509,8 +667,8 @@ export async function resolveRegId(tabId, { regId, ticketNumber, nik, faskesCode
       page: 1,
       limit: 20,
       faskes_code: faskesCode,
-      screening_start_date: today,
-      screening_end_date: today,
+      screening_start_date: startDate,
+      screening_end_date: endDate,
       patient_name: "",
       patient_nik: useNikFallback || !ticketNumber ? (nik || "") : "",
       ticket_number: useNikFallback ? "" : (ticketNumber || ""),
@@ -537,13 +695,24 @@ export async function resolveRegId(tabId, { regId, ticketNumber, nik, faskesCode
     res = await postSsiWithRetry(tabId, endpoint, buildPayload(true));
     if (res.ok) rows = extractRows(res);
   }
+  // Untuk CKG Umum, bila tanggal spesifik belum menemukan pasien, perluas pencarian ke 30 hari terakhir.
+  if (!rows.length && !isSchool) {
+    const start30 = getLocalDateOffsetIso(-30);
+    const wideEnd = targetDate > today ? targetDate : today;
+    const wideStart = targetDate < start30 ? targetDate : start30;
+    res = await postSsiWithRetry(tabId, endpoint, buildPayload(!ticketNumber, wideStart, wideEnd));
+    if (res.ok) rows = extractRows(res);
+    if (!rows.length && ticketNumber && nik) {
+      res = await postSsiWithRetry(tabId, endpoint, buildPayload(true, wideStart, wideEnd));
+      if (res.ok) rows = extractRows(res);
+    }
+  }
 
-  const match =
-    rows.find(
-      r =>
-        (ticketNumber && r.ticket_number === ticketNumber) ||
-        (nik && (r.patient?.nik === nik || r.nik === nik))
-    ) || rows[0];
+  const match = rows.find(
+    r =>
+      (ticketNumber && r.ticket_number === ticketNumber) ||
+      (nik && (r.patient?.nik === nik || r.nik === nik))
+  ) || (!ticketNumber && !nik && rows.length === 1 ? rows[0] : null);
 
   if (!match?.reg_id) {
     throw new Error(`reg_id tidak ditemukan untuk tiket=${ticketNumber || "-"} nik=${nik || "-"}`);
@@ -561,12 +730,14 @@ export function collectFormsFromDetail(detailData) {
     const dedupKey = link || code;
     if (!dedupKey || seen.has(dedupKey)) return;
     seen.add(dedupKey);
+    const rawName = item?.pemeriksaan_name || item?.form_name || item?.form_title || item?.title || item?.name || "";
+    const cachedName = code ? resolvedFormTitles.get(code) : "";
     items.push({
       code,
       layananCode: item?.layanan_code || layananCode || "",
       layananName: layananName || item?.layanan_name || "",
       source,
-      name: item?.pemeriksaan_name || item?.form_name || code,
+      name: (!isRawFormCode(rawName) && rawName) ? rawName : (cachedName || code),
       link,
       isSubmitted: !!item?.is_submit_form,
       isSkipped: !!item?.is_skip
@@ -609,6 +780,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     skipItems = [],
     interFormDelayMs = 400,
     fillNakesSkrining = undefined,
+    signal = null,
     onProgress = null
   } = options;
 
@@ -622,8 +794,27 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
     }
   }
 
+  let questionToggles = options.questionToggles && typeof options.questionToggles === "object"
+    ? options.questionToggles
+    : null;
+  if (!questionToggles) {
+    questionToggles = {};
+    try {
+      const qRes = await chrome.storage.local.get(QUESTION_TOGGLES_KEY);
+      const raw = qRes?.[QUESTION_TOGGLES_KEY];
+      if (raw && typeof raw === "object") {
+        for (const [code, val] of Object.entries(raw)) {
+          if (typeof val === "boolean") {
+            questionToggles[String(code).trim().toUpperCase()] = val;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  const userField = ckgUser?.user?.faskes_code ? { user: ckgUser.user } : {};
   const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
-  const userId = ckgUser?.user?.id || ckgUser?.userId || "";
+  const userId = ckgUser?.user?.user_id || ckgUser?.user?.id || ckgUser?.userId || "";
   const regId = await resolveRegId(tabId, {
     regId: initialRegId || patient.reg_id || patient.regId,
     ticketNumber: initialTicket || patient.nomorTiket || patient.ticket_number,
@@ -635,7 +826,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   });
 
   // 1. Ambil detail skrining awal
-  const detailRes = await postSsiWithRetry(tabId, DETAIL_SCREENING_URL, { reg_id: regId });
+  const detailRes = await postSsiWithRetry(tabId, DETAIL_SCREENING_URL, { ...userField, reg_id: regId });
   if (!detailRes.ok || !detailRes.body?.data) {
     throw new Error(detailRes.body?.message || detailRes.error || `Gagal mengambil detail skrining (${detailRes.status})`);
   }
@@ -668,6 +859,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         ? screeningDate
         : "";
     const startPayload = {
+      ...userField,
       faskes_code: faskesCode,
       reg_id: regId,
       status_code: "layanan-mulai",
@@ -705,10 +897,24 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   const skippedSkriningItems = [];
 
   for (let i = 0; i < pendingForms.length; i++) {
+    if (signal?.aborted) {
+      return {
+        status: "aborted",
+        regId,
+        ticketNumber,
+        submittedCount: submittedForms.length,
+        failedForms
+      };
+    }
     const item = pendingForms[i];
+    const cachedFormTitle = item.code ? resolvedFormTitles.get(item.code) : "";
+    let displayFormName = cachedFormTitle
+      || (!isRawFormCode(item.name) ? item.name : "")
+      || item.layananName
+      || "Menyiapkan formulir...";
     if (typeof onProgress === "function") {
       try {
-        onProgress(i, pendingForms.length, item.name);
+        onProgress(i, pendingForms.length, displayFormName);
       } catch (_) {}
     }
 
@@ -749,11 +955,29 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
       const { pageId, program_code, sub_program_code, ctx, mitra } = parsePemeriksaanLink(item.link);
       const startDate = new Date().toISOString();
 
+      const formStatusCb = statusTxt => {
+        if (typeof onProgress === "function") {
+          try { onProgress(i, pendingForms.length, `${displayFormName} · ${statusTxt}`); } catch (_) {}
+        }
+      };
       const getOnePayload = ctx ? { id: pageId, ctx } : { id: pageId };
-      const formResp = await formApiPost(FORM_GET_ONE_URL, getOnePayload);
+      const formResp = await formApiPost(FORM_GET_ONE_URL, getOnePayload, { signal, onStatus: formStatusCb });
       const formData = formResp?.data;
       if (!formResp?.success || !formData?.form_json) {
         throw new Error(formResp?.message || `form_json kosong untuk ${item.name}`);
+      }
+
+      const resolvedTitle = extractFormTitleFromJson(formData, item);
+      if (item.code && resolvedTitle && !isRawFormCode(resolvedTitle)) {
+        resolvedFormTitles.set(item.code, resolvedTitle);
+      }
+      if (resolvedTitle && resolvedTitle !== displayFormName) {
+        displayFormName = resolvedTitle;
+        if (typeof onProgress === "function") {
+          try {
+            onProgress(i, pendingForms.length, displayFormName);
+          } catch (_) {}
+        }
       }
 
       mappedRes = mapFieldRulesToFormResult(
@@ -763,7 +987,8 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         {
           isNakes: isNakesItem,
           fillNakesSkrining: effectiveFillNakesSkrining,
-          formTitle: item.name,
+          questionToggles,
+          formTitle: displayFormName,
           layananName: item.layananName
         }
       );
@@ -774,18 +999,25 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
         isSkriningForm,
         skippedSkriningQuestions,
         hasRequiredSkippedSkrining,
+        skippedDisabledQuestions,
         filledNonSkriningCount,
         filledFromExcelCount
       } = mappedRes;
 
+      const shouldSkipDisabledForm =
+        skippedDisabledQuestions.length > 0 &&
+        filledNonSkriningCount === 0 &&
+        filledFromExcelCount === 0;
+
       const shouldSkipNakesForm =
-        isNakesItem &&
+        shouldSkipDisabledForm ||
+        (isNakesItem &&
         !effectiveFillNakesSkrining &&
         (
           (isSkriningForm && filledNonSkriningCount === 0 && filledFromExcelCount === 0) ||
           hasRequiredSkippedSkrining ||
           (skippedSkriningQuestions.length > 0 && filledNonSkriningCount === 0 && filledFromExcelCount === 0)
-        );
+        ));
 
       if (shouldSkipNakesForm) {
         console.log(`[pelayananApi] [Nakes] Lewati item skrining "${item.name}" (skipped: ${skippedSkriningQuestions.length})`);
@@ -830,15 +1062,24 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
       };
       if (mitra) submitPayload.mitra = mitra;
 
-      const submitResp = await formApiPost(submitUrl, submitPayload);
+      const submitResp = await formApiPost(submitUrl, submitPayload, { signal, onStatus: formStatusCb });
       if (!submitResp?.success) {
         throw new Error(submitResp?.message || `form-submit gagal untuk ${item.name}`);
       }
 
       submittedForms.push(item.name);
       // Jeda adaptif antar form untuk mencegah rate limit 429 Cloudflare
-      await sleep(interFormDelayMs + Math.floor(Math.random() * 250));
+      await sleep(interFormDelayMs + Math.floor(Math.random() * 250), signal);
     } catch (err) {
+      if (signal?.aborted || err?.name === "AbortError") {
+        return {
+          status: "aborted",
+          regId,
+          ticketNumber,
+          submittedCount: submittedForms.length,
+          failedForms
+        };
+      }
       if (
         isNakesItem &&
         !effectiveFillNakesSkrining &&
@@ -878,6 +1119,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
 
   // 5. Selesaikan layanan
   const finishPayload = {
+    ...userField,
     faskes_code: faskesCode,
     reg_id: regId,
     status_code: "layanan-selesai",
@@ -908,6 +1150,7 @@ export async function runPelayananApi(tabId, patient = {}, options = {}) {
   const birthDate = formatBirthDateForReport(patientDetail.birth_date || patient.tanggal_lahir);
   if (ticketNumber && birthDate) {
     await postSsiWithRetry(tabId, SENT_REPORT_URL, {
+      ...userField,
       ticket_number: ticketNumber,
       birth_date: birthDate,
       is_final: false

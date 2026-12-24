@@ -1,6 +1,13 @@
 import { getPendaftaranRecords, clearPendaftaranRecords, insertPendaftaranRecord, syncPendaftaranPatientsToDatabase } from "../auth.js";
-import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
+import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getLocalHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
 import { downloadTemplateFile } from "../services/templateService.js";
+import {
+  buildTemplateWorkbookBytes,
+  buildMultiTemplateWorkbookBytes,
+  saveBytesWithPicker,
+  TEMPLATE_SCHEMAS
+} from "../services/xlsxBuilder.js";
+import { parseAgeFromPatient } from "../pelayananFormHelper.js";
 import { scanPelayananTable } from "../services/pelayananScanner.js";
 import { getLocalTodayIso } from "../services/dateUtils.js";
 import {
@@ -59,6 +66,43 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     if (!r) return false;
     if (isRecordError(r)) return false;
     return r.status === "DONE_PELAYANAN" || r.status === "ALREADY_SCREENED" || (r._status === "done" && r.status !== "DONE_PENDAFTARAN") || r._status === "already-screened";
+  }
+
+  function formatFriendlyError(rawMsg) {
+    const text = String(rawMsg || "").trim();
+    if (!text) return "Gagal memproses data. Silakan coba lagi.";
+    const low = text.toLowerCase();
+    if (low.includes("timeout") || low.includes("aborted") || low.includes("timed out") || low.includes("lambat")) {
+      return "Koneksi ke server sedang lambat. Silakan coba lagi.";
+    }
+    if (low.includes("429") || low.includes("too many") || low.includes("rate limit") || low.includes("batas akses")) {
+      return "Terlalu banyak permintaan sekaligus. Tunggu sebentar lalu coba lagi.";
+    }
+    if (low.includes("401") || low.includes("403") || low.includes("unauthorized") || low.includes("forbidden") || low.includes("sesi") || low.includes("token")) {
+      return "Sesi login sudah berakhir. Silakan keluar lalu masuk kembali.";
+    }
+    if (low.includes("500") || low.includes("502") || low.includes("503") || low.includes("504") || low.includes("bad gateway") || low.includes("internal server")) {
+      return "Server sedang sibuk atau gangguan sementara. Silakan coba lagi.";
+    }
+    if (low.includes("failed to fetch") || low.includes("network") || low.includes("offline") || low.includes("econn") || low.includes("internet")) {
+      return "Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.";
+    }
+    if (low.includes("404") || low.includes("not found") || low.includes("tidak ditemukan")) {
+      return "Data pasien tidak ditemukan. Pastikan pasien sudah terdaftar.";
+    }
+    const cleaned = text
+      .replace(/^error\s*:\s*/i, "")
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/\s*pada\s*\/\S+/gi, "")
+      .replace(/\/api\/\S+/gi, "")
+      .replace(/\(\s*\d+\s*dtk\s*\)/gi, "")
+      .replace(/\bhttp\s*\d{3}\b/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    if (!cleaned || cleaned.length < 4 || /[/\\{}[\]]/.test(cleaned)) {
+      return "Gagal memproses data pasien. Silakan coba ulang.";
+    }
+    return cleaned;
   }
 
   function normalizeRecords(list) {
@@ -136,13 +180,17 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     <span>Periksa Ulang Error</span>
   `;
 
-  const concurrentInput = document.createElement("input");
-  concurrentInput.type = "number";
-  concurrentInput.min = "1";
-  concurrentInput.max = "5";
-  concurrentInput.value = "1";
+  const concurrentInput = document.createElement("select");
   concurrentInput.className = "instan-concurrent-input";
   concurrentInput.title = "Jumlah pasien yang diproses paralel via API (1-5, tanpa DOM)";
+  concurrentInput.setAttribute("aria-label", "Jumlah paralel");
+  for (let i = 1; i <= 5; i++) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = String(i);
+    if (i === 1) opt.selected = true;
+    concurrentInput.appendChild(opt);
+  }
   concurrentInput.addEventListener("change", () => {
     const val = parseInt(concurrentInput.value, 10);
     concurrentLimit = isNaN(val) || val < 1 ? 1 : val > 5 ? 5 : val;
@@ -165,7 +213,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
   const btnDownloadTemplate = document.createElement("button");
   btnDownloadTemplate.type = "button";
-  btnDownloadTemplate.className = "btn btn--secondary pendaftaran-fab__btn";
+  btnDownloadTemplate.className = "btn btn--secondary btn-download-template-instan pendaftaran-fab__btn";
   btnDownloadTemplate.innerHTML = `
     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
@@ -210,18 +258,34 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     kebugaran: "kebugaran", teskebugaran: "kebugaran", hasilkebugaran: "kebugaran",
     menstruasi: "menstruasi", haid: "menstruasi",
     kacamata: "kacamata", pakaikacamata: "kacamata",
+    hamil: "hamil", sedanghamil: "hamil", statushamil: "hamil", kehamilan: "hamil",
+    kreatinin: "kreatinin", hasilpemeriksaankreatinin: "kreatinin", nilaikreatinin: "kreatinin",
+    ureum: "ureum", hasilpemeriksaanureum: "ureum", nilaiureum: "ureum",
+    elfg: "elfg", egfr: "elfg", ckd: "elfg", ckdepi: "elfg",
+    kolesterol: "kolesterol", kolesteroltotal: "kolesterol",
+    hdl: "hdl", ldl: "ldl",
+    trigliserida: "trigliserida", tg: "trigliserida",
+    albuminurin: "albumin_urin", konsentrasialbuminurin: "albumin_urin",
+    kreatininurin: "kreatinin_urin", konsentrasikreatininurin: "kreatinin_urin",
     sekolah: "sekolah", namasekolah: "sekolah",
     kelas: "kelas", tingkat: "kelas",
     kategori: "category", category: "category",
     tanggallahir: "tanggal_lahir", tgllahir: "tanggal_lahir", tanggal: "tanggal_lahir", lahir: "tanggal_lahir", dob: "tanggal_lahir", dateofbirth: "tanggal_lahir",
     jeniskelamin: "jenis_kelamin", gender: "jenis_kelamin", kelamin: "jenis_kelamin", jk: "jenis_kelamin", jenis: "jenis_kelamin",
-    statuspernikahan: "status_pernikahan", statusnikah: "status_pernikahan", nikah: "status_pernikahan",
+    statuspernikahan: "status_pernikahan", statusperkawinan: "status_pernikahan", statusnikah: "status_pernikahan", nikah: "status_pernikahan",
+    penyandangdisabilitas: "disabilitas", disabilitas: "disabilitas", disability: "disabilitas",
+    nowhatsappaktif: "wa", nowhatsapp: "wa", nowa: "wa", nomorwa: "wa", nohp: "wa", hp: "wa", wa: "wa", telp: "wa",
+    nikwali: "wali_nik", walinik: "wali_nik",
+    namalengkapwali: "wali_fullname", namawali: "wali_fullname", walifullname: "wali_fullname",
+    tanggallahirwali: "wali_birth_date", tgllahirwali: "wali_birth_date", walibirthdate: "wali_birth_date",
+    jeniskelaminwali: "wali_gender", jkwali: "wali_gender", waligender: "wali_gender",
+    nowhatsappwali: "wali_phone_number", nowawali: "wali_phone_number", waliphonenumber: "wali_phone_number",
     pekerjaan: "pekerjaan", job: "pekerjaan",
     provinsi: "provinsi", province: "provinsi",
     kabkota: "kab_kota", kota: "kab_kota", kabupaten: "kab_kota", kab: "kab_kota", city: "kab_kota", kab_kota: "kab_kota",
     kecamatan: "kecamatan", district: "kecamatan", kec: "kecamatan",
     kelurahan: "kelurahan", desa: "kelurahan", subdistrict: "kelurahan", kel: "kelurahan", desaataukelurahan: "kelurahan",
-    alamat: "alamat", detailalamat: "alamat", detaildomisili: "alamat", address: "alamat", domisili: "alamat", jalan: "alamat"
+    alamat: "alamat", detailalamat: "alamat", detailalamatdomisili: "alamat", detaildomisili: "alamat", address: "alamat", domisili: "alamat", jalan: "alamat"
   };
 
   excelFileInput.addEventListener("change", (evt) => {
@@ -245,10 +309,15 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           "sekolah", "namasekolah", "kelas", "tingkat", "kategori", "category",
           "tanggallahir", "tgllahir", "tanggal", "lahir", "dob", "dateofbirth",
           "jeniskelamin", "gender", "kelamin", "jk", "jenis",
-          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "nowhatsapp", "nowhatsappaktif", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "penyandangdisabilitas", "disabilitas", "disability", "hasdisability",
+          "nikwali", "walinik", "namawali", "namalengkapwali", "walifullname",
+          "tanggallahirwali", "tgllahirwali", "walibirthdate",
+          "jeniskelaminwali", "jkwali", "waligender",
+          "nowhatsappwali", "nowawali", "waliphonenumber",
           "provinsi", "province", "kabkota", "kota", "kabupaten", "kab", "city", "kab_kota",
           "kecamatan", "district", "kec", "kelurahan", "desa", "subdistrict", "kel", "desaataukelurahan",
-          "alamat", "detailalamat", "detaildomisili", "address", "domisili", "jalan",
+          "alamat", "detailalamat", "detailalamatdomisili", "detaildomisili", "address", "domisili", "jalan",
           "pekerjaan", "job", "tanggalentry", "tanggalskrining", "tglentry"
         ]);
 
@@ -403,15 +472,13 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
   const btnCloudCkgBankot = document.createElement("button");
   btnCloudCkgBankot.type = "button";
-  btnCloudCkgBankot.className = "btn btn--secondary pendaftaran-fab__btn ckg-only-feature";
-  btnCloudCkgBankot.style.borderColor = "#0284c7";
-  btnCloudCkgBankot.style.color = "#38bdf8";
+  btnCloudCkgBankot.className = "btn btn--cloud pendaftaran-fab__btn ckg-only-feature";
   btnCloudCkgBankot.title = "Ambil Antrean Pasien dari Portal Cloud CKG Bankot";
   btnCloudCkgBankot.innerHTML = `
     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">
       <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 14 12 18 16 14"/><line x1="12" y1="10" x2="12" y2="18"/>
     </svg>
-    <span>Ambil CKG Bankot</span>
+    <span>CKG Bankot</span>
   `;
   btnCloudCkgBankot.addEventListener("click", () => handleLoadFromCkgBankot());
 
@@ -492,6 +559,140 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     return true;
   }
 
+  function buildSessionHistoryHtml(history = []) {
+    const latestSession = history && history.length > 0 ? history[0] : null;
+    if (!latestSession) return "";
+
+    const total = Number(latestSession.total || 0);
+    const berhasil = Number(latestSession.berhasil || 0);
+    const pernah = Number(latestSession.pernahInput || 0);
+    const gagal = Number(latestSession.gagal || 0);
+    const sisa = Math.max(0, total - berhasil - pernah - gagal);
+    const timeStr = latestSession.dateStr || new Date(latestSession.timestamp || Date.now()).toLocaleString("id-ID");
+    const fileName = latestSession.fileName || "Sesi Pasien";
+
+    let olderOptions = "";
+    if (history.length > 1) {
+      olderOptions = `
+        <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, 0.12);">
+          <div style="font-size: 10px; color: #94a3b8; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.05em; text-transform: uppercase;">
+            Riwayat Sesi Sebelumnya:
+          </div>
+          <select id="select-instan-older-sessions" class="form-select" style="width: 100%; font-size: 11px; padding: 7px 10px; background: rgba(11, 18, 34, 0.95); color: #e2e8f0; border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; margin-bottom: 8px; box-sizing: border-box; text-overflow: ellipsis;">
+            ${history.slice(1).map((item, idx) => { const _e = (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); return `<option value="${_e(item.id)}">${idx + 1}. ${_e(item.fileName || "Sesi")} - ${_e(item.dateStr || new Date(item.timestamp || Date.now()).toLocaleDateString("id-ID"))} (${Number(item.total) || 0} Pasien)</option>`; }).join("")}
+          </select>
+          <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box;">
+            <button id="btn-instan-load-older-session" class="btn btn--secondary" type="button" style="flex: 1; font-size: 11px; padding: 7px 10px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; box-sizing: border-box; border-radius: 6px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Muat Sesi Ini</span>
+            </button>
+            <button id="btn-instan-delete-older-session" class="btn-session-action btn-session-action--delete" type="button" style="width: 38px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; border-radius: 6px;" title="Hapus sesi terpilih dari Cloud">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="session-picker-divider" style="margin: 14px 0 10px;">
+        <span>ATAU LANJUTKAN SESI SEBELUMNYA</span>
+      </div>
+
+      <div class="session-picker-card session-picker-card--active" style="width: 100%; box-sizing: border-box; overflow: hidden; margin-bottom: 12px;">
+        <div class="session-picker-card__header">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span class="session-picker-card__badge">🟢 SESI AKTIF TERAKHIR</span>
+            <span class="session-picker-card__time">${timeStr}</span>
+          </div>
+        </div>
+
+        <div class="session-picker-card__body" style="margin-top: 4px;">
+          <div class="session-picker-card__filename" title="${String(fileName || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}">${String(fileName || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</div>
+          <div class="session-picker-card__stats" style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px;">
+            <span class="session-stat-pill session-stat-pill--success">Selesai: <strong>${berhasil}</strong></span>
+            <span class="session-stat-pill session-stat-pill--warning">Pernah: <strong>${pernah}</strong></span>
+            <span class="session-stat-pill session-stat-pill--danger">Error: <strong>${gagal}</strong></span>
+            <span class="session-stat-pill session-stat-pill--info">Sisa: <strong>${sisa}</strong></span>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box; margin-top: 10px;">
+          <button id="btn-instan-resume-session" class="btn-session-action btn-session-action--resume" type="button" style="flex: 1; min-width: 0; padding: 8px 12px; gap: 6px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink: 0;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span style="font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">LANJUTKAN (${total.toLocaleString("id-ID")} PASIEN)</span>
+          </button>
+          <button id="btn-instan-delete-active-session" class="btn-session-action btn-session-action--delete" type="button" title="Hapus sesi ini" style="width: 38px; height: 34px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+          </button>
+        </div>
+
+        ${olderOptions}
+      </div>
+    `;
+  }
+
+  function bindSessionHistoryListeners(history = []) {
+    const latestSession = history && history.length > 0 ? history[0] : null;
+    if (!latestSession) return;
+
+    document.getElementById("btn-instan-resume-session")?.addEventListener("click", async () => {
+      const btn = document.getElementById("btn-instan-resume-session");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spin">⏳</span> <span>Memuat data antrean...</span>`;
+      }
+      try {
+        const success = await resumeFromLogEntry(latestSession);
+        if (!success) alert("Gagal memuat sesi pasien. Silakan coba lagi.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-instan-delete-active-session")?.addEventListener("click", async () => {
+      const fileName = latestSession.fileName || "Sesi Pasien";
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      try {
+        await deleteLogEntry("pasien", latestSession.id);
+        const activeLogId = await getActiveLogId("pasien");
+        if (activeLogId === "none" || activeLogId === latestSession.id) {
+          records = [];
+          await chrome.storage.session.remove(["pelayanan-instan-records"]);
+        }
+        await renderModeSelection();
+      } catch (err) {
+        alert("Gagal menghapus sesi: " + (err.message || err));
+      }
+    });
+
+    document.getElementById("btn-instan-load-older-session")?.addEventListener("click", async () => {
+      const sel = document.getElementById("select-instan-older-sessions");
+      const targetId = sel?.value;
+      if (!targetId) return;
+      const target = history.find(s => s.id === targetId);
+      if (target) await resumeFromLogEntry(target);
+    });
+
+    document.getElementById("btn-instan-delete-older-session")?.addEventListener("click", async () => {
+      const sel = document.getElementById("select-instan-older-sessions");
+      const targetId = sel?.value;
+      if (!targetId) {
+        alert("Pilih sesi riwayat terlebih dahulu.");
+        return;
+      }
+      const target = history.find(s => s.id === targetId);
+      const fileName = target?.fileName || "Sesi Riwayat";
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      try {
+        await deleteLogEntry("pasien", targetId);
+        await renderModeSelection();
+      } catch (err) {
+        alert("Gagal menghapus sesi: " + (err.message || err));
+      }
+    });
+  }
+
   async function renderModeSelection() {
     pelayananInstanMode = null;
     chrome.storage.session.remove(["pelayanan-instan-mode"]);
@@ -500,82 +701,12 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     const globalFooter = document.getElementById("btn-footer");
     if (globalFooter) globalFooter.hidden = true;
 
-    let history = [];
+    // Render instan dari cache lokal terlebih dahulu agar kartu pilihan langsung muncul tanpa menunggu jaringan Cloud
+    let localHistory = [];
     try {
-      history = await getHistory("pasien");
+      localHistory = await getLocalHistory("pasien");
     } catch (_) { }
-    const latestSession = history && history.length > 0 ? history[0] : null;
-
-    let sessionHtml = "";
-    if (latestSession) {
-      const total = Number(latestSession.total || 0);
-      const berhasil = Number(latestSession.berhasil || 0);
-      const pernah = Number(latestSession.pernahInput || 0);
-      const gagal = Number(latestSession.gagal || 0);
-      const sisa = Math.max(0, total - berhasil - pernah - gagal);
-      const timeStr = latestSession.dateStr || new Date(latestSession.timestamp || Date.now()).toLocaleString("id-ID");
-      const fileName = latestSession.fileName || "Sesi Pasien";
-
-      let olderOptions = "";
-      if (history.length > 1) {
-        olderOptions = `
-          <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, 0.12);">
-            <div style="font-size: 10px; color: #94a3b8; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.05em; text-transform: uppercase;">
-              Riwayat Sesi Sebelumnya:
-            </div>
-            <select id="select-instan-older-sessions" class="form-select" style="width: 100%; font-size: 11px; padding: 7px 10px; background: rgba(11, 18, 34, 0.95); color: #e2e8f0; border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; margin-bottom: 8px; box-sizing: border-box; text-overflow: ellipsis;">
-              ${history.slice(1).map((item, idx) => `<option value="${item.id}">${idx + 1}. ${item.fileName || "Sesi"} - ${item.dateStr || new Date(item.timestamp || Date.now()).toLocaleDateString("id-ID")} (${item.total || 0} Pasien)</option>`).join("")}
-            </select>
-            <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box;">
-              <button id="btn-instan-load-older-session" class="btn btn--secondary" type="button" style="flex: 1; font-size: 11px; padding: 7px 10px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; box-sizing: border-box; border-radius: 6px;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Muat Sesi Ini</span>
-              </button>
-              <button id="btn-instan-delete-older-session" class="btn-session-action btn-session-action--delete" type="button" style="width: 38px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; border-radius: 6px;" title="Hapus sesi terpilih dari Cloud">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              </button>
-            </div>
-          </div>
-        `;
-      }
-
-      sessionHtml = `
-        <div class="session-picker-divider" style="margin: 14px 0 10px;">
-          <span>ATAU LANJUTKAN SESI SEBELUMNYA</span>
-        </div>
-
-        <div class="session-picker-card session-picker-card--active" style="width: 100%; box-sizing: border-box; overflow: hidden; margin-bottom: 12px;">
-          <div class="session-picker-card__header">
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span class="session-picker-card__badge">🟢 SESI AKTIF TERAKHIR</span>
-              <span class="session-picker-card__time">${timeStr}</span>
-            </div>
-          </div>
-
-          <div class="session-picker-card__body" style="margin-top: 4px;">
-            <div class="session-picker-card__filename" title="${fileName}">${fileName}</div>
-            <div class="session-picker-card__stats" style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px;">
-              <span class="session-stat-pill session-stat-pill--success">Selesai: <strong>${berhasil}</strong></span>
-              <span class="session-stat-pill session-stat-pill--warning">Pernah: <strong>${pernah}</strong></span>
-              <span class="session-stat-pill session-stat-pill--danger">Error: <strong>${gagal}</strong></span>
-              <span class="session-stat-pill session-stat-pill--info">Sisa: <strong>${sisa}</strong></span>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box; margin-top: 10px;">
-            <button id="btn-instan-resume-session" class="btn-session-action btn-session-action--resume" type="button" style="flex: 1; min-width: 0; padding: 8px 12px; gap: 6px;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink: 0;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              <span style="font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">LANJUTKAN (${total.toLocaleString("id-ID")} PASIEN)</span>
-            </button>
-            <button id="btn-instan-delete-active-session" class="btn-session-action btn-session-action--delete" type="button" title="Hapus sesi ini dari Cloud R2 & Database" style="width: 38px; height: 34px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-            </button>
-          </div>
-
-          ${olderOptions}
-        </div>
-      `;
-    }
+    const sessionHtml = buildSessionHistoryHtml(localHistory);
 
     containerEl.innerHTML = `
       <div id="pelayanan-instan-mode-selection" class="pelayanan-mode-selection" style="width: 100%; box-sizing: border-box;">
@@ -677,113 +808,37 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           </button>
         </div>
 
-        ${sessionHtml}
+        <div id="instan-session-history-slot">${sessionHtml}</div>
       </div>
     `;
 
-    // Event listener sesi aktif
-    if (latestSession) {
-      document.getElementById("btn-instan-resume-session")?.addEventListener("click", async () => {
-        const btn = document.getElementById("btn-instan-resume-session");
-        if (btn) {
-          btn.disabled = true;
-          btn.innerHTML = `<span class="spin">⏳</span> <span>Mengunduh data antrean dari Cloud...</span>`;
-        }
-        try {
-          const success = await resumeFromLogEntry(latestSession);
-          if (!success) alert("Gagal memuat sesi pasien dari Cloud.");
-        } finally {
-          if (btn) btn.disabled = false;
-        }
-      });
-
-      document.getElementById("btn-instan-delete-active-session")?.addEventListener("click", async () => {
-        const fileName = latestSession.fileName || "Sesi Pasien";
-        if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
-        try {
-          await deleteLogEntry("pasien", latestSession.id);
-          const activeLogId = await getActiveLogId("pasien");
-          if (activeLogId === "none" || activeLogId === latestSession.id) {
-            records = [];
-            await chrome.storage.session.remove(["pelayanan-instan-records"]);
-          }
-          await renderModeSelection();
-        } catch (err) {
-          alert("Gagal menghapus sesi: " + (err.message || err));
-        }
-      });
-
-      document.getElementById("btn-instan-load-older-session")?.addEventListener("click", async () => {
-        const sel = document.getElementById("select-instan-older-sessions");
-        const targetId = sel?.value;
-        if (!targetId) return;
-        const target = history.find(s => s.id === targetId);
-        if (target) await resumeFromLogEntry(target);
-      });
-
-      document.getElementById("btn-instan-delete-older-session")?.addEventListener("click", async () => {
-        const sel = document.getElementById("select-instan-older-sessions");
-        const targetId = sel?.value;
-        if (!targetId) {
-          alert("Pilih sesi riwayat terlebih dahulu.");
-          return;
-        }
-        const target = history.find(s => s.id === targetId);
-        const fileName = target?.fileName || "Sesi Riwayat";
-        if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
-        try {
-          await deleteLogEntry("pasien", targetId);
-          await renderModeSelection();
-        } catch (err) {
-          alert("Gagal menghapus sesi: " + (err.message || err));
-        }
-      });
-    }
+    bindSessionHistoryListeners(localHistory);
 
     document.getElementById("btn-instan-excel-sekolah")?.addEventListener("click", () => setPelayananInstanMode("EXCEL_SEKOLAH"));
     document.getElementById("btn-instan-excel-umum")?.addEventListener("click", () => setPelayananInstanMode("EXCEL_UMUM"));
     document.getElementById("btn-instan-cloud-ckgbankot")?.addEventListener("click", () => handleLoadFromCkgBankot());
     document.getElementById("btn-instan-asik-live")?.addEventListener("click", () => handleLoadFromAsikLive());
+
+    // Segarkan riwayat sesi Cloud di latar tanpa menghambat tampilan pilihan menu
+    getHistory("pasien")
+      .then(cloudHistory => {
+        if (pelayananInstanMode !== null) return;
+        const slot = document.getElementById("instan-session-history-slot");
+        if (!slot) return;
+        slot.innerHTML = buildSessionHistoryHtml(cloudHistory);
+        bindSessionHistoryListeners(cloudHistory);
+      })
+      .catch(() => {});
   }
 
   async function handleLoadFromAsikLive() {
     try {
-      const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-      let asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan"));
+      // Full backend: tidak perlu membuka atau mengarahkan tab web ASIK.
+      // Cek tab hanya opsional untuk deteksi awal kategori jika kebetulan sudah terbuka.
+      const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" }).catch(() => []);
+      const asikTab = (tabs || []).find(t => t.url && t.url.includes("ckg-pelayanan")) || null;
 
-      if (!asikTab) {
-        // Cek apakah ada tab ASIK di halaman lain (misal pendaftaran atau dashboard)
-        const anyAsikTab = tabs.find(t => t.url && t.url.includes("sehatindonesiaku.kemkes.go.id"));
-        if (anyAsikTab) {
-          asikTab = anyAsikTab;
-          containerEl.innerHTML = `
-            <div class="field" style="text-align: center; padding: 40px 16px;">
-              <div style="font-size: 28px; margin-bottom: 12px; animation: spin 1s linear infinite; display: inline-block;">⏳</div>
-              <div style="font-weight: 700; font-size: 14px; color: #00f0ff; margin-bottom: 8px;">Membuka CKG Pelayanan...</div>
-              <div style="font-size: 11px; color: #94a3b8; font-family: var(--font-cyber);">Mengarahkan tab ASIK ke halaman pelayanan CKG...</div>
-            </div>
-          `;
-          await chrome.tabs.update(asikTab.id, { url: "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan", active: true });
-          await new Promise(resolve => {
-            const listener = (tid, changeInfo) => {
-              if (tid === asikTab.id && changeInfo.status === "complete") {
-                chrome.tabs.onUpdated.removeListener(listener);
-                resolve();
-              }
-            };
-            chrome.tabs.onUpdated.addListener(listener);
-            setTimeout(() => { chrome.tabs.onUpdated.removeListener(listener); resolve(); }, 12000);
-          });
-          await new Promise(r => setTimeout(r, 1500));
-        } else {
-          // Buka tab baru jika belum ada sama sekali
-          await chrome.tabs.create({ url: "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan", active: true });
-          alert("Tab web ASIK CKG Pelayanan telah dibuka di browser.\n\nSilakan pastikan Anda sudah login, lalu klik tombol 'Periksa Langsung dari Web ASIK' kembali.");
-          return;
-        }
-      }
-
-      const detectedSchool = !!(asikTab.url && asikTab.url.includes("ckg-pelayanan-sekolah"));
+      const detectedSchool = !!(asikTab?.url && asikTab.url.includes("ckg-pelayanan-sekolah"));
       const nowD = new Date();
       const todayIso = [nowD.getFullYear(), String(nowD.getMonth() + 1).padStart(2, "0"), String(nowD.getDate()).padStart(2, "0")].join("-");
       const agoD = new Date(nowD.getTime() - 30 * 86400000);
@@ -796,8 +851,8 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           <div>
             <label style="display: block; font-size: 10.5px; color: #94a3b8; margin-bottom: 4px;">Kategori Halaman ASIK</label>
             <select id="asik-live-category" class="field__input" style="width: 100%; height: 32px; font-size: 11.5px;">
-              <option value="UMUM"${!detectedSchool ? " selected" : ""}>CKG Umum (Dewasa &amp; Lansia)</option>
-              <option value="SEKOLAH"${detectedSchool ? " selected" : ""}>CKG Sekolah (Peserta Didik)</option>
+              <option value="UMUM"${!detectedSchool ? " selected" : ""}>CKG Umum</option>
+              <option value="SEKOLAH"${detectedSchool ? " selected" : ""}>CKG Sekolah</option>
             </select>
           </div>
 
@@ -857,7 +912,7 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
       let cachedSchools = null;
       let detectedTabTexts = [];
       async function getTabFilterTexts() {
-        if (detectedTabTexts.length) return detectedTabTexts;
+        if (detectedTabTexts.length || typeof asikTab?.id !== "number") return detectedTabTexts;
         try {
           const res = await chrome.scripting.executeScript({
             target: { tabId: asikTab.id },
@@ -903,7 +958,11 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
           ]);
           cachedSchools = res?.ok ? (res.schools || []) : [];
           if (!cachedSchools.length) {
-            schEl.innerHTML = `<option value="">${res?.error || "Daftar sekolah kosong"}</option>`;
+            const optErr = document.createElement("option");
+            optErr.value = "";
+            optErr.textContent = res?.error || "Daftar sekolah kosong";
+            schEl.innerHTML = "";
+            schEl.appendChild(optErr);
             return;
           }
           schEl.innerHTML = `<option value="">-- Pilih Sekolah --</option>`;
@@ -1035,27 +1094,13 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
         }
       }
 
-      // Fallback ke scan DOM hanya jika user setuju setelah API gagal 2x
       if (!scanned) {
-        const useDom = await window.encoConfirm(
-          `Scan API ASIK gagal (${lastApiErr}).\n\n` +
-          `Gunakan scan tabel DOM sebagai cadangan? (Lebih lambat untuk antrean banyak)`,
-          { title: "Scan API Gagal", confirmText: "Gunakan DOM" }
+        alert(
+          `Gagal memuat data pasien (${formatFriendlyError(lastApiErr)}).\n\n` +
+          `Pastikan akun Anda masih aktif login lalu coba lagi.`
         );
-        if (!useDom) {
-          await renderModeSelection();
-          return;
-        }
-        scanSource = "DOM Fallback";
-        if (statusEl) statusEl.textContent = `Fallback ke pemindaian tabel DOM (${scanParts})...`;
-        const onProgress = (info) => {
-          if (statusEl && info?.message) statusEl.textContent = info.message;
-        };
-        scanned = await scanPelayananTable(asikTab.id, {
-          scanBelum: includeBelum,
-          scanSedang: includeSedang,
-          scanAllPages: true
-        }, onProgress);
+        await renderModeSelection();
+        return;
       }
 
       const belumCount = (scanned || []).filter(i => i.sourceTab !== "Sedang Pemeriksaan").length;
@@ -1534,35 +1579,29 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
   function renderFilterControls() {
     const ageOptions = [
-      { value: "ALL", label: "👥 Semua Umur" },
-      { value: "anak", label: "🧒 Anak (<10 thn)" },
-      { value: "remaja", label: "🧑 Remaja (10-17 thn)" },
-      { value: "dewasa", label: "👨 Dewasa (18-59 thn)" },
-      { value: "lansia", label: "👴 Lansia (≥60 thn)" }
+      { value: "ALL", label: "Semua Umur" },
+      { value: "anak", label: "Anak (<10)" },
+      { value: "remaja", label: "Remaja (10-17)" },
+      { value: "dewasa", label: "Dewasa (18-59)" },
+      { value: "lansia", label: "Lansia (≥60)" }
     ];
 
     const statusOptions = [
-      { value: "ALL", label: "📋 Semua Status" },
-      { value: "ready", label: "⏳ Siap Pelayanan" },
-      { value: "selesai", label: "✅ Selesai" },
-      { value: "sebagian", label: "🟡 Sebagian" },
-      { value: "pernah-input", label: "⚠️ Pernah Input" },
-      { value: "error", label: "❌ Error" }
+      { value: "ALL", label: "Semua Status" },
+      { value: "ready", label: "Terdaftar / Siap" },
+      { value: "selesai", label: "Selesai" },
+      { value: "sebagian", label: "Sebagian" },
+      { value: "pernah-input", label: "Pernah Input" },
+      { value: "error", label: "Error" }
     ];
 
     return `
-      <div class="filter-controls-row">
-        <div class="select__wrapper filter-select-wrapper">
-          <select id="age-filter-pelayanan-instan" class="field__select filter-select">
-            ${ageOptions.map(opt => `<option value="${opt.value}"${selectedAge === opt.value ? " selected" : ""}>${opt.label}</option>`).join("")}
-          </select>
-          <span class="select__arrow">▾</span>
+      <div class="pi-filter-stack">
+        <div class="pi-filter-group" role="group" aria-label="Filter umur">
+          ${ageOptions.map(opt => `<button type="button" class="pi-pill${selectedAge === opt.value ? " is-active" : ""}" data-pi-age="${opt.value}">${opt.label}</button>`).join("")}
         </div>
-        <div class="select__wrapper filter-select-wrapper">
-          <select id="status-filter-pelayanan-instan" class="field__select filter-select">
-            ${statusOptions.map(opt => `<option value="${opt.value}"${selectedStatus === opt.value ? " selected" : ""}>${opt.label}</option>`).join("")}
-          </select>
-          <span class="select__arrow">▾</span>
+        <div class="pi-filter-group" role="group" aria-label="Filter status">
+          ${statusOptions.map(opt => `<button type="button" class="pi-pill pi-pill--status${selectedStatus === opt.value ? " is-active" : ""}" data-pi-status="${opt.value}">${opt.label}</button>`).join("")}
         </div>
       </div>
     `;
@@ -1605,25 +1644,23 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
       });
     }
 
-    const ageSelect = document.getElementById("age-filter-pelayanan-instan");
-    if (ageSelect) {
-      ageSelect.addEventListener("change", () => {
-        selectedAge = ageSelect.value;
+    containerEl.querySelectorAll("[data-pi-age]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        selectedAge = btn.dataset.piAge || "ALL";
         chrome.storage.session.set({ "pelayanan-instan-age": selectedAge });
         currentInstanPage = 1;
         renderPatientList(getSortedRecords());
       });
-    }
+    });
 
-    const statusSelect = document.getElementById("status-filter-pelayanan-instan");
-    if (statusSelect) {
-      statusSelect.addEventListener("change", () => {
-        selectedStatus = statusSelect.value;
+    containerEl.querySelectorAll("[data-pi-status]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        selectedStatus = btn.dataset.piStatus || "ALL";
         chrome.storage.session.set({ "pelayanan-instan-status": selectedStatus });
         currentInstanPage = 1;
         renderPatientList(getSortedRecords());
       });
-    }
+    });
 
     const emptySyncBtn = document.getElementById("btn-sync-database-empty");
     if (emptySyncBtn) {
@@ -1694,7 +1731,8 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
   function getSortedRecords() {
     let filtered = records;
 
-    const isSchool = selectedCategory === "EXCEL_SEKOLAH" || selectedCategory === "SEKOLAH";
+    const hasSchoolData = records.some(r => r.isSchool || r.sekolah || r.kelas);
+    const isSchool = selectedCategory === "EXCEL_SEKOLAH" || selectedCategory === "SEKOLAH" || (selectedCategory === "ASIK_LIVE" && hasSchoolData);
     if (isSchool) {
       if (selectedSekolah) filtered = filtered.filter(r => r.sekolah?.trim() === selectedSekolah);
       if (selectedKelas) filtered = filtered.filter(r => r.kelas?.trim() === selectedKelas);
@@ -1769,30 +1807,42 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             item.sourceTab && selectedCategory === "ASIK_LIVE" ? item.sourceTab : null
           ].filter(Boolean).join(" · ");
 
+          const _escPI = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
           let detailLineHtml = subMetaParts
-            ? `<span style="font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${subMetaParts}</span>`
+            ? `<span style="font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_escPI(subMetaParts)}</span>`
             : "";
+
+          const schoolMetaParts = [
+            item.sekolah ? `Sekolah: ${item.sekolah}` : null,
+            item.kelas ? `Kelas: ${item.kelas}` : null
+          ].filter(Boolean).join(" · ");
+          if (schoolMetaParts) {
+            detailLineHtml += `<div class="pi-school-line">${_escPI(schoolMetaParts)}</div>`;
+          }
+          if (item._excelMatched) {
+            detailLineHtml += `<div style="font-size:10px;color:#34d399;font-weight:700;margin-top:1px;">✓ Data Excel terpasang${item._excelFileName ? ` (${_escPI(item._excelFileName)})` : ""}</div>`;
+          }
 
           if (inProgress && item._progressMsg) {
             const pctVal = typeof item._progressPct === "number" ? Math.max(0, Math.min(100, item._progressPct)) : 0;
             const barHtml = typeof item._progressPct === "number"
               ? `<div style="width:100%;height:4px;background:rgba(148,163,184,0.22);border-radius:999px;overflow:hidden;margin-top:3px;"><div class="enco-progress-fill" style="width:${pctVal}%;"></div></div>`
               : "";
-            detailLineHtml += `<div style="font-size:10px;color:#38bdf8;margin-top:2px;">${item._progressMsg}${barHtml}</div>`;
+            detailLineHtml += `<div style="font-size:10px;color:#38bdf8;margin-top:2px;">${_escPI(item._progressMsg)}${barHtml}</div>`;
           } else if (isErr && item._errorMsg) {
-            detailLineHtml += `<div style="font-size:10px;color:#f87171;margin-top:2px;">${item._errorMsg}</div>`;
+            detailLineHtml += `<div style="font-size:10px;color:#f87171;margin-top:2px;">${_escPI(formatFriendlyError(item._errorMsg))}</div>`;
           }
 
           return `
           <li class="patient-item" style="align-items:center;">
             <span class="patient-item__num">${displayIdx}</span>
             <div style="flex:1;min-width:0;display:flex;flex-direction:column;">
-              <span class="patient-item__name">${item.nama || "—"}</span>
+              <span class="patient-item__name">${_escPI(item.nama || "—")}</span>
               ${detailLineHtml}
             </div>
-            <span class="patient-badge ${labelCls}">${labelText}</span>
+            <span class="patient-badge ${labelCls}">${_escPI(labelText)}</span>
             <button type="button" class="${inProgress ? "patient-item__stop" : "patient-item__play"}" data-index="${realIdx}" ${isDone || (!inProgress && anyInProgressSekolah) ? "disabled" : ""
-            } aria-label="${inProgress ? "Stop" : isErr ? "Periksa ulang " + (item.nama || "") : "Jalankan " + (item.nama || "")}" title="${inProgress ? "Stop" : isErr ? "Periksa ulang pasien ini" : "Jalankan pasien ini"}">
+            } aria-label="${inProgress ? "Stop" : isErr ? "Periksa ulang " + _escPI(item.nama || "") : "Jalankan " + _escPI(item.nama || "")}" title="${inProgress ? "Stop" : isErr ? "Periksa ulang pasien ini" : "Jalankan pasien ini"}">
               ${inProgress
               ? '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/></svg>'
               : '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
@@ -1804,42 +1854,104 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
         .join("");
     }
 
-    const isSchool = selectedCategory === "EXCEL_SEKOLAH" || selectedCategory === "SEKOLAH";
+    const hasSchoolData = records.some(r => r.isSchool || r.sekolah || r.kelas);
+    const isSchool = selectedCategory === "EXCEL_SEKOLAH" || selectedCategory === "SEKOLAH" || (selectedCategory === "ASIK_LIVE" && hasSchoolData);
     const deleteBtnHtml = isExcelMode()
       ? '<button type="button" id="btn-hapus-excel-instan" class="btn btn--ghost-danger">Hapus</button>'
-      : '<button type="button" id="btn-hapus-database-instan" class="btn btn--ghost-danger" title="Kosongkan database antrean pasien">Kosongkan</button>';
+      : '<button type="button" id="btn-hapus-database-instan" class="btn btn--ghost-danger" title="Kosongkan daftar antrean pasien">Kosongkan</button>';
 
-    const sekolahFilterHtml = (isSchool && records.some(r => r.sekolah)) ? `
-      <div style="display:flex;gap:6px;margin-top:8px;">
-        <div class="select__wrapper" style="flex:1;">
-          <select id="filter-sekolah-instan" class="field__select" style="font-size:12px;">
-            <option value="">— Semua Sekolah —</option>
-            ${getUniqueSekolahList().map(s => `<option value="${s}"${selectedSekolah === s ? ' selected' : ''}>${s}</option>`).join('')}
-          </select>
-          <span class="select__arrow">▾</span>
+    const _escF = (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const uniqueSekolah = isSchool ? getUniqueSekolahList() : [];
+    const uniqueKelas = isSchool ? getUniqueKelasList() : [];
+    const sekolahFilterHtml = (isSchool && (uniqueSekolah.length || uniqueKelas.length)) ? `
+      <div class="filter-controls-row" style="margin-top:6px;">
+        ${uniqueSekolah.length ? `
+          <div class="select__wrapper filter-select-wrapper">
+            <select id="filter-sekolah-instan" class="field__select filter-select" style="font-size:12px;">
+              <option value="">Semua Sekolah</option>
+              ${uniqueSekolah.map(s => `<option value="${_escF(s)}"${selectedSekolah === s ? " selected" : ""}>${_escF(s)}</option>`).join("")}
+            </select>
+            <span class="select__arrow">▾</span>
+          </div>
+        ` : ""}
+        ${uniqueKelas.length ? `
+          <div class="select__wrapper filter-select-wrapper">
+            <select id="filter-kelas-instan" class="field__select filter-select" style="font-size:12px;">
+              <option value="">Semua Kelas</option>
+              ${uniqueKelas.map(k => `<option value="${_escF(k)}"${selectedKelas === k ? " selected" : ""}>${_escF(k)}</option>`).join("")}
+            </select>
+            <span class="select__arrow">▾</span>
+          </div>
+        ` : ""}
+      </div>
+    ` : "";
+
+    const doneCount = records.filter(r => isRecordDone(r)).length;
+    const errCount = records.filter(r => isRecordError(r)).length;
+    const registeredCount = Math.max(0, records.length - doneCount - errCount);
+
+    const activeSchoolLabel = selectedSekolah
+      ? selectedSekolah
+      : (uniqueSekolah.length === 1 ? uniqueSekolah[0] : (uniqueSekolah.length > 1 ? `${uniqueSekolah.length} Sekolah (${uniqueSekolah.slice(0, 2).join(", ")}${uniqueSekolah.length > 2 ? ", ..." : ""})` : ""));
+    const activeKelasLabel = selectedKelas
+      ? selectedKelas
+      : (uniqueKelas.length ? uniqueKelas.join(", ") : "");
+    const schoolIdentityHtml = (isSchool && activeSchoolLabel) ? `
+      <div class="pi-school-banner">
+        <div class="pi-school-banner__icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
         </div>
-        <div class="select__wrapper" style="flex:1;">
-          <select id="filter-kelas-instan" class="field__select" style="font-size:12px;">
-            <option value="">— Semua Kelas —</option>
-            ${getUniqueKelasList().map(k => `<option value="${k}"${selectedKelas === k ? ' selected' : ''}>${k}</option>`).join('')}
-          </select>
-          <span class="select__arrow">▾</span>
+        <div class="pi-school-banner__body">
+          <div class="pi-school-banner__name">${_escF(activeSchoolLabel)}</div>
+          ${activeKelasLabel ? `<div class="pi-school-banner__sub">${_escF(activeKelasLabel)}</div>` : ""}
         </div>
       </div>
-    ` : '';
+    ` : "";
+
+    const statsCardHtml = `
+      <div class="pi-stats-card" role="region" aria-label="Ringkasan status pasien">
+        <div class="pi-stat-col">
+          <span class="pi-stat-label">Total</span>
+          <span class="pi-stat-val pi-stat-val--total">${records.length}</span>
+        </div>
+        <div class="pi-stat-col">
+          <span class="pi-stat-label">Terdaftar</span>
+          <span class="pi-stat-val pi-stat-val--reg">${registeredCount}</span>
+        </div>
+        <div class="pi-stat-col">
+          <span class="pi-stat-label">Selesai</span>
+          <span class="pi-stat-val pi-stat-val--done">${doneCount}</span>
+        </div>
+        <div class="pi-stat-col">
+          <span class="pi-stat-label">Gagal</span>
+          <span class="pi-stat-val pi-stat-val--err">${errCount}</span>
+        </div>
+      </div>
+    `;
 
     const countText = listData.length !== records.length
       ? `${listData.length} / ${records.length} pasien`
       : `${records.length} pasien`;
 
+    const exportBtnHtml = `<button type="button" id="btn-export-scan-xlsx" class="btn btn--secondary" style="height:28px;padding:0 9px;font-size:11px;font-weight:700;border-radius:999px;white-space:nowrap;">Export XLSX</button>`;
+    const uploadOverlayBtnHtml = selectedCategory === "ASIK_LIVE"
+      ? `<button type="button" id="btn-overlay-excel-scan" class="btn btn--secondary" style="height:28px;padding:0 9px;font-size:11px;font-weight:700;border-radius:999px;border-color:rgba(16,185,129,0.45);color:#6ee7b7;white-space:nowrap;">Upload Excel</button>`
+      : "";
+
     containerEl.innerHTML = `
       ${renderFilterHeader()}
+      ${schoolIdentityHtml}
+      ${statsCardHtml}
       ${renderFilterControls()}
       ${sekolahFilterHtml}
       <div class="pendaftaran-list">
-        <div class="pendaftaran-list__header">
+        <div class="pendaftaran-list__header" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
           <span class="pendaftaran-list__count">${countText}</span>
-          ${deleteBtnHtml}
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${uploadOverlayBtnHtml}
+            ${exportBtnHtml}
+            ${deleteBtnHtml}
+          </div>
         </div>
         <ul class="patient-list" id="pelayanan-instan-list">
           ${itemsHtml}
@@ -1860,6 +1972,13 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
 
     attachHeaderListeners();
     updateRestartErrorButtonVisibility();
+
+    document.getElementById("btn-export-scan-xlsx")?.addEventListener("click", () => {
+      openExportScanModal(listData, isSchool);
+    });
+    document.getElementById("btn-overlay-excel-scan")?.addEventListener("click", () => {
+      openOverlayExcelPicker();
+    });
 
     const prevBtn = document.getElementById("btn-instan-prev-page");
     if (prevBtn) {
@@ -2191,7 +2310,8 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
     }
   }
 
-  chrome.runtime.onMessage.addListener(async msg => {
+  chrome.runtime.onMessage.addListener(msg => {
+    if (!msg || msg.target === "offscreen") return;
     if (msg.type === "PELAYANAN_QUEUE_DONE" || msg.type === "PELAYANAN_ALL_STOPPED") {
       setBulkRunningState(false, false);
       flushSaveRecordsToSession();
@@ -2215,6 +2335,14 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
             keterangan: `Pelayanan selesai: ${b} selesai pelayanan, ${g} gagal/missing.`
           }).catch(e => console.warn("[ENCO Sync] syncLog Pelayanan error:", e));
         }
+      }
+      if (msg.type === "PELAYANAN_QUEUE_DONE" && records.length > 0) {
+        const b = records.filter(r => isRecordDone(r)).length;
+        const g = records.filter(r => isRecordError(r)).length;
+        window.encoAlert?.(
+          `Proses Pelayanan Pasien telah selesai.\n\nSelesai: ${b} · Gagal: ${g}`,
+          { title: "Proses Selesai" }
+        );
       }
       return;
     }
@@ -2372,6 +2500,384 @@ export function init({ checkDeviceOrSignOut, getPendaftaranPatients } = {}) {
       }
     }
   });
+
+  // ── Export Hasil Scan (.xlsx sesuai template) & Upload Excel Overlay (ASIK Live) ──
+  function normalizeNameForMatch(name) {
+    return String(name || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function normalizeDobForMatch(raw) {
+    if (!raw && raw !== 0) return "";
+    if (raw instanceof Date && !isNaN(raw.getTime())) {
+      const y = raw.getFullYear();
+      const m = String(raw.getMonth() + 1).padStart(2, "0");
+      const d = String(raw.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    const str = String(raw).trim();
+    if (!str) return "";
+    const num = parseFloat(str);
+    if (!isNaN(num) && num > 1000 && !/[\/\-]/.test(str)) {
+      const ms = 86400000 * ((num > 59 ? num - 1 : num) - 1);
+      const dt = new Date(Date.UTC(1900, 0, 1) + ms);
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+    }
+    const iso = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (iso) {
+      return `${iso[1]}-${String(iso[2]).padStart(2, "0")}-${String(iso[3]).padStart(2, "0")}`;
+    }
+    const dmy = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+    if (dmy) {
+      return `${dmy[3]}-${String(dmy[2]).padStart(2, "0")}-${String(dmy[1]).padStart(2, "0")}`;
+    }
+    return str.toLowerCase();
+  }
+
+  function normalizeGenderLabel(raw) {
+    const low = String(raw || "").trim().toLowerCase();
+    if (!low) return "";
+    if (low.startsWith("p") || low.includes("perempuan") || low.includes("wanita") || low === "f") return "Perempuan";
+    if (low.startsWith("l") || low.includes("laki") || low.includes("pria") || low === "m") return "Laki-laki";
+    return String(raw).trim();
+  }
+
+  function getUmumSchemaIdByAge(age) {
+    const a = Number(age);
+    if (!Number.isFinite(a)) return "dewasa-18-39";
+    if (a <= 6) return "bayi-balita";
+    if (a <= 17) return "anak-remaja";
+    if (a <= 39) return "dewasa-18-39";
+    if (a <= 59) return "dewasa-40-59";
+    return "lansia-60plus";
+  }
+
+  function recordToTemplateRow(rec) {
+    const dobNorm = normalizeDobForMatch(rec.tanggalLahir || rec.tanggal_lahir || "");
+    const jk = normalizeGenderLabel(rec.jenisKelamin || rec.jenis_kelamin || "");
+    return {
+      "NIK": String(rec.nik || ""),
+      "NAMA LENGKAP": String(rec.nama || ""),
+      "SEKOLAH": String(rec.sekolah || ""),
+      "KELAS": String(rec.kelas || ""),
+      "TANGGAL LAHIR": dobNorm || String(rec.tanggalLahir || rec.tanggal_lahir || ""),
+      "JENIS KELAMIN": jk,
+      "NO WHATSAPP AKTIF": String(rec.wa || rec.no_wa || ""),
+      "STATUS PERNIKAHAN": String(rec.status_pernikahan || ""),
+      "PENYANDANG DISABILITAS": String(rec.disabilitas || ""),
+      "PEKERJAAN": String(rec.pekerjaan || ""),
+      "PROVINSI": String(rec.provinsi || ""),
+      "KAB/KOTA": String(rec.kab_kota || ""),
+      "KECAMATAN": String(rec.kecamatan || ""),
+      "KELURAHAN": String(rec.kelurahan || ""),
+      "DETAIL ALAMAT DOMISILI": String(rec.alamat || ""),
+      "NIK WALI": String(rec.wali_nik || ""),
+      "NAMA LENGKAP WALI": String(rec.wali_fullname || ""),
+      "TANGGAL LAHIR WALI": String(rec.wali_birth_date || ""),
+      "JENIS KELAMIN WALI": String(rec.wali_gender || ""),
+      "NO WHATSAPP WALI": String(rec.wali_phone_number || ""),
+      "BERAT LAHIR": String(rec.berat_lahir || ""),
+      "BB": String(rec.bb || ""),
+      "TB": String(rec.tb || ""),
+      "LP": String(rec.lp || ""),
+      "TD SISTOLIK": String(rec.td_sistolik || ""),
+      "TD DIASTOLIK": String(rec.td_diastolik || ""),
+      "GULA DARAH": String(rec.gula_darah || ""),
+      "HB": String(rec.hb || ""),
+      "MEROKOK": String(rec.merokok || ""),
+      "TELINGA": String(rec.telinga || ""),
+      "MATA": String(rec.mata || ""),
+      "GIGI": String(rec.gigi || ""),
+      "KATARAK": String(rec.katarak || ""),
+      "KARIES": String(rec.karies || ""),
+      "KACAMATA": String(rec.kacamata || ""),
+      "KEBUGARAN": String(rec.kebugaran || ""),
+      "MENSTRUASI": String(rec.menstruasi || ""),
+      "HAMIL": String(rec.hamil || ""),
+      "KREATININ": String(rec.kreatinin || ""),
+      "UREUM": String(rec.ureum || ""),
+      "e-LFG": String(rec.elfg || ""),
+      "KOLESTEROL TOTAL": String(rec.kolesterol || ""),
+      "HDL": String(rec.hdl || ""),
+      "LDL": String(rec.ldl || ""),
+      "TRIGLISERIDA": String(rec.trigliserida || ""),
+      "ALBUMIN URIN": String(rec.albumin_urin || ""),
+      "KREATININ URIN": String(rec.kreatinin_urin || "")
+    };
+  }
+
+  function openExportScanModal(sourceRecords, isSchool) {
+    const existing = document.getElementById("enco-export-scan-overlay");
+    if (existing) existing.remove();
+
+    const baseList = Array.isArray(sourceRecords) && sourceRecords.length ? sourceRecords : records;
+    const todayStr = getLocalTodayIso();
+    const escX = v => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-export-scan-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
+
+    const ageOptionsHtml = isSchool ? "" : `
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="font-size:11.5px;font-weight:700;color:#cbd5e1;">Kategori Umur (Template)</label>
+        <select id="exp-scan-age" class="field__select" style="font-size:12.5px;">
+          <option value="ALL">Semua Umur (1 File Multi-Sheet)</option>
+          <option value="bayi-balita">Bayi &amp; Balita (0–6 Tahun)</option>
+          <option value="anak-remaja">Anak &amp; Remaja (7–17 Tahun)</option>
+          <option value="dewasa-18-39">Dewasa Muda (18–39 Tahun)</option>
+          <option value="dewasa-40-59">Dewasa (40–59 Tahun)</option>
+          <option value="lansia-60plus">Lansia (60+ Tahun)</option>
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="font-size:11.5px;font-weight:700;color:#cbd5e1;">Jenis Kelamin</label>
+        <select id="exp-scan-jk" class="field__select" style="font-size:12.5px;">
+          <option value="ALL">Semua Jenis Kelamin</option>
+          <option value="Laki-laki">Laki-laki</option>
+          <option value="Perempuan">Perempuan</option>
+        </select>
+      </div>
+    `;
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:400px;background:#0f172a;border:1px solid rgba(56,189,248,0.28);border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,0.75);color:#e2e8f0;font-family:inherit;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div>
+            <div style="font-size:15.5px;font-weight:800;color:#f8fafc;">Export Hasil Scan (.xlsx)</div>
+            <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">${isSchool ? "Format resmi TEMPLATE BOT CKG SEKOLAH.xlsx" : "Format resmi template CKG Umum (pilih umur & JK)"}</div>
+          </div>
+          <button type="button" id="exp-scan-close" style="background:none;border:0;color:#94a3b8;font-size:20px;cursor:pointer;line-height:1;">&times;</button>
+        </div>
+        ${ageOptionsHtml}
+        <div id="exp-scan-count-info" style="font-size:12px;font-weight:600;color:#6ee7b7;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:10px;padding:9px 11px;"></div>
+        <div style="font-size:11px;color:#94a3b8;line-height:1.45;">
+          Saat klik simpan, Anda akan diminta memilih lokasi penyimpanan file.
+        </div>
+        <div style="display:flex;gap:8px;margin-top:2px;">
+          <button type="button" id="exp-scan-cancel" class="btn btn--secondary" style="flex:1;height:38px;border-radius:10px;">Batal</button>
+          <button type="button" id="exp-scan-confirm" class="btn btn--primary" style="flex:1.4;height:38px;border-radius:10px;font-weight:700;">Pilih Lokasi &amp; Simpan</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const ageEl = overlay.querySelector("#exp-scan-age");
+    const jkEl = overlay.querySelector("#exp-scan-jk");
+    const infoEl = overlay.querySelector("#exp-scan-count-info");
+    const confirmBtn = overlay.querySelector("#exp-scan-confirm");
+
+    function computeFiltered() {
+      let list = [...baseList];
+      if (!isSchool) {
+        const jkVal = jkEl?.value || "ALL";
+        const ageVal = ageEl?.value || "ALL";
+        if (jkVal !== "ALL") {
+          list = list.filter(r => normalizeGenderLabel(r.jenisKelamin || r.jenis_kelamin || "") === jkVal);
+        }
+        if (ageVal !== "ALL") {
+          list = list.filter(r => getUmumSchemaIdByAge(parseAgeFromPatient(r)) === ageVal);
+        }
+      }
+      return list;
+    }
+
+    function refreshPreview() {
+      const list = computeFiltered();
+      if (infoEl) infoEl.textContent = `${list.length} pasien akan diexport ke file Excel.`;
+      if (confirmBtn) confirmBtn.disabled = list.length === 0;
+    }
+    ageEl?.addEventListener("change", refreshPreview);
+    jkEl?.addEventListener("change", refreshPreview);
+    refreshPreview();
+
+    const closeModal = () => overlay.remove();
+    overlay.querySelector("#exp-scan-close")?.addEventListener("click", closeModal);
+    overlay.querySelector("#exp-scan-cancel")?.addEventListener("click", closeModal);
+
+    confirmBtn?.addEventListener("click", async () => {
+      const list = computeFiltered();
+      if (!list.length) return;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Menyiapkan file...";
+      try {
+        let bytes;
+        let fileName;
+        if (isSchool) {
+          bytes = buildTemplateWorkbookBytes("sekolah", list.map(recordToTemplateRow));
+          const schSlug = selectedSekolah ? `_${selectedSekolah.replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 24)}` : "";
+          fileName = `CKG_SEKOLAH_HASIL_SCAN${schSlug}_${todayStr}.xlsx`;
+        } else {
+          const ageVal = ageEl?.value || "ALL";
+          const jkVal = jkEl?.value || "ALL";
+          const jkSuffix = jkVal === "Laki-laki" ? "_L" : (jkVal === "Perempuan" ? "_P" : "");
+          if (ageVal === "ALL") {
+            const grouped = new Map();
+            for (const r of list) {
+              const sid = getUmumSchemaIdByAge(parseAgeFromPatient(r));
+              if (!grouped.has(sid)) grouped.set(sid, []);
+              grouped.get(sid).push(recordToTemplateRow(r));
+            }
+            const sheetOrder = ["bayi-balita", "anak-remaja", "dewasa-18-39", "dewasa-40-59", "lansia-60plus"];
+            const sheetItems = sheetOrder
+              .filter(sid => grouped.has(sid))
+              .map(sid => ({ schemaId: sid, records: grouped.get(sid) }));
+            bytes = buildMultiTemplateWorkbookBytes(sheetItems);
+            fileName = `CKG_UMUM_HASIL_SCAN_SEMUA_UMUR${jkSuffix}_${todayStr}.xlsx`;
+          } else {
+            const schema = TEMPLATE_SCHEMAS[ageVal];
+            bytes = buildTemplateWorkbookBytes(ageVal, list.map(recordToTemplateRow));
+            fileName = `${schema?.filePrefix || "CKG_UMUM"}_HASIL_SCAN${jkSuffix}_${todayStr}.xlsx`;
+          }
+        }
+        const saveRes = await saveBytesWithPicker(bytes, fileName);
+        if (saveRes?.saved) {
+          closeModal();
+          alert(`File Excel berhasil disimpan:\n${fileName}`);
+        } else {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = "Pilih Lokasi & Simpan";
+        }
+      } catch (err) {
+        alert("Gagal export Excel: " + escX(err?.message || err));
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Pilih Lokasi & Simpan";
+      }
+    });
+  }
+
+  function openOverlayExcelPicker() {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
+    inp.style.display = "none";
+    document.body.appendChild(inp);
+    inp.addEventListener("change", () => {
+      const file = inp.files?.[0];
+      inp.remove();
+      if (!file) return;
+      handleOverlayExcelForScan(file);
+    });
+    inp.click();
+  }
+
+  function handleOverlayExcelForScan(file) {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const XLSX = window.XLSX;
+        if (!XLSX) throw new Error("Modul pembaca Excel belum siap.");
+        const workbook = XLSX.read(e.target.result, { type: "array" });
+
+        const IDENTITY_KEYS = new Set([
+          "nik", "nama", "tanggal_lahir", "jenis_kelamin", "sekolah", "kelas",
+          "category", "status", "_status", "reg_id", "id", "nomorTiket", "sourceTab", "attendDate", "isSchool"
+        ]);
+        const SKIP_EXTRA_KEYS = new Set([
+          "no", "nomor", "nik", "nonik", "nikpasien", "noktp", "nomoridentitas",
+          "nama", "name", "namalengkap", "namapasien", "namasiswa",
+          "sekolah", "namasekolah", "kelas", "tingkat", "kategori", "category",
+          "tanggallahir", "tgllahir", "tanggal", "lahir", "dob", "dateofbirth",
+          "jeniskelamin", "gender", "kelamin", "jk", "jenis",
+          "tanggalentry", "tanggalskrining", "tglentry"
+        ]);
+
+        const allRows = [];
+        for (const sName of workbook.SheetNames) {
+          if (String(sName).toUpperCase() === "REFERENSI_DROPDOWN") continue;
+          const sheet = workbook.Sheets[sName];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false });
+          for (const row of rows) allRows.push(row);
+        }
+        if (!allRows.length) {
+          alert("File Excel kosong atau tidak memiliki baris data.");
+          return;
+        }
+
+        const byName = new Map();
+        for (const rec of records) {
+          const nk = normalizeNameForMatch(rec.nama);
+          if (!nk) continue;
+          if (!byName.has(nk)) byName.set(nk, []);
+          byName.get(nk).push(rec);
+        }
+
+        let unmatchedCount = 0;
+        let ambiguousSkipped = 0;
+        const matchedSet = new Set();
+
+        for (const row of allRows) {
+          const cleanRow = {};
+          const extraCols = [];
+          for (const [k, v] of Object.entries(row)) {
+            const ck = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+            cleanRow[ck] = v;
+            const rawVal = String(v ?? "").trim();
+            if (rawVal && rawVal !== "-" && !COLUMN_MAPPINGS[ck] && !SKIP_EXTRA_KEYS.has(ck)) {
+              extraCols.push({ header: k.trim(), value: rawVal });
+            }
+          }
+
+          const rawName = cleanRow.namalengkap || cleanRow.nama || cleanRow.namapasien || cleanRow.namasiswa || cleanRow.name || "";
+          const normName = normalizeNameForMatch(rawName);
+          if (!normName) continue;
+
+          const candidates = byName.get(normName) || [];
+          if (!candidates.length) {
+            unmatchedCount++;
+            continue;
+          }
+
+          let targetRec = null;
+          if (candidates.length === 1) {
+            targetRec = candidates[0];
+          } else {
+            const rawDob = cleanRow.tanggallahir || cleanRow.tgllahir || cleanRow.dob || cleanRow.dateofbirth || "";
+            const excelDob = normalizeDobForMatch(rawDob);
+            if (excelDob) {
+              const dobMatches = candidates.filter(c => normalizeDobForMatch(c.tanggalLahir || c.tanggal_lahir || "") === excelDob);
+              if (dobMatches.length >= 1) targetRec = dobMatches[0];
+            }
+            if (!targetRec) {
+              ambiguousSkipped++;
+              continue;
+            }
+          }
+
+          for (const [rawK, stdK] of Object.entries(COLUMN_MAPPINGS)) {
+            if (IDENTITY_KEYS.has(stdK)) continue;
+            const rawVal = cleanRow[rawK];
+            const strVal = String(rawVal ?? "").trim();
+            if (strVal && strVal !== "-") {
+              targetRec[stdK] = strVal;
+            }
+          }
+          if (extraCols.length) {
+            targetRec._extraExcelCols = extraCols;
+          }
+          targetRec._excelMatched = true;
+          targetRec._excelFileName = file.name;
+          matchedSet.add(targetRec);
+        }
+
+        saveRecordsToSession();
+        renderPatientList(getSortedRecords());
+        alert(
+          `Selesai mencocokkan Excel (${file.name}):\n` +
+          `• Cocok & terisi: ${matchedSet.size} pasien\n` +
+          `• Tidak ditemukan di hasil scan: ${unmatchedCount} baris` +
+          (ambiguousSkipped ? `\n• Nama ganda tanpa tgl lahir cocok: ${ambiguousSkipped} baris` : "") +
+          `\n\nNilai yang ada di Excel akan wajib diisi meski pengaturan pertanyaannya OFF. Kolom yang kosong mengikuti pengaturan ON/OFF.`
+        );
+      } catch (err) {
+        alert("Gagal membaca file Excel: " + (err?.message || err));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
 
   return {
     getMode: () => pelayananInstanMode,

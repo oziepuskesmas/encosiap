@@ -1,0 +1,1709 @@
+/* ============================================================
+   ENCO Desktop Standalone (.exe) — Modern Landscape App Shell
+   Dark Mode Default + Light Mode Switch, WCAG AA Contrast
+   ============================================================ */
+
+:root,
+html.enco-desktop-app[data-theme="dark"] {
+  --dsk-titlebar-h: 40px;
+  --dsk-sidebar-w: 236px;
+  --dsk-sidebar-collapsed-w: 68px;
+  --dsk-font: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", Roboto, sans-serif;
+
+  /* Surfaces (Dark — aligned with ENCO Web Control Panel) */
+  --dsk-bg: #0b0e14;
+  --dsk-bg-subtle: #0f141e;
+  --dsk-sidebar-bg: #101520;
+  --dsk-titlebar-bg: #0d111a;
+  --dsk-surface: #141b28;
+  --dsk-surface-2: #1a2334;
+  --dsk-surface-hover: #1f2a3f;
+  --dsk-input-bg: #0d1320;
+
+  /* Borders */
+  --dsk-border: rgba(148, 163, 184, 0.16);
+  --dsk-border-strong: rgba(148, 163, 184, 0.28);
+
+  /* Typography */
+  --dsk-text: #f1f5f9;
+  --dsk-text-2: #cbd5e1;
+  --dsk-text-muted: #94a3b8;
+
+  /* Accents */
+  --dsk-emerald: #10b981;
+  --dsk-emerald-fg: #6ee7b7;
+  --dsk-emerald-bg: rgba(16, 185, 129, 0.14);
+  --dsk-sky: #0ea5e9;
+  --dsk-sky-fg: #7dd3fc;
+  --dsk-sky-bg: rgba(14, 165, 233, 0.15);
+  --dsk-amber-fg: #fcd34d;
+  --dsk-amber-bg: rgba(245, 158, 11, 0.15);
+  --dsk-danger: #ef4444;
+  --dsk-danger-fg: #fca5a5;
+  --dsk-danger-bg: rgba(239, 68, 68, 0.15);
+
+  --dsk-shadow-sm: 0 2px 8px rgba(2, 6, 23, 0.32);
+  --dsk-shadow-md: 0 10px 28px rgba(2, 6, 23, 0.45);
+  --dsk-shadow-lg: 0 24px 56px rgba(2, 6, 23, 0.65);
+
+  /* Override popup.css tokens cleanly for Desktop */
+  --font: var(--dsk-font);
+  --font-body: var(--dsk-font);
+  --font-cyber: var(--dsk-font);
+  --color-bg: var(--dsk-bg);
+  --color-surface: var(--dsk-surface);
+  --color-surface-hover: var(--dsk-surface-hover);
+  --color-surface-card: var(--dsk-surface);
+  --color-border: var(--dsk-border);
+  --color-border-hover: rgba(56, 189, 248, 0.42);
+  --color-text: var(--dsk-text);
+  --color-text-muted: var(--dsk-text-muted);
+  --color-text-subtle: #64748b;
+}
+
+html.enco-desktop-app[data-theme="light"] {
+  --dsk-bg: #f3f6fb;
+  --dsk-bg-subtle: #e9eff7;
+  --dsk-sidebar-bg: #ffffff;
+  --dsk-titlebar-bg: #ffffff;
+  --dsk-surface: #ffffff;
+  --dsk-surface-2: #f8fafc;
+  --dsk-surface-hover: #f1f5f9;
+  --dsk-input-bg: #ffffff;
+
+  --dsk-border: #dce4ef;
+  --dsk-border-strong: #c2cfe0;
+
+  --dsk-text: #0f172a;
+  --dsk-text-2: #334155;
+  --dsk-text-muted: #475569;
+
+  --dsk-emerald: #059669;
+  --dsk-emerald-fg: #047857;
+  --dsk-emerald-bg: rgba(5, 150, 105, 0.1);
+  --dsk-sky: #0284c7;
+  --dsk-sky-fg: #0369a1;
+  --dsk-sky-bg: rgba(2, 132, 199, 0.1);
+  --dsk-amber-fg: #b45309;
+  --dsk-amber-bg: rgba(217, 119, 6, 0.12);
+  --dsk-danger: #dc2626;
+  --dsk-danger-fg: #b91c1c;
+  --dsk-danger-bg: rgba(220, 38, 38, 0.1);
+
+  --dsk-shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06);
+  --dsk-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --dsk-shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.14);
+
+  --color-bg: var(--dsk-bg);
+  --color-surface: var(--dsk-surface);
+  --color-surface-hover: var(--dsk-surface-hover);
+  --color-surface-card: var(--dsk-surface);
+  --color-border: var(--dsk-border);
+  --color-border-hover: rgba(2, 132, 199, 0.45);
+  --color-text: var(--dsk-text);
+  --color-text-muted: var(--dsk-text-muted);
+  --color-text-subtle: #64748b;
+  --gray-50: #f8fafc;
+  --gray-100: #f1f5f9;
+  --gray-200: #e2e8f0;
+  --gray-300: #cbd5e1;
+  --gray-600: #475569;
+  --gray-700: #334155;
+  --gray-800: #1e293b;
+  --gray-900: #0f172a;
+}
+
+/* ── Root & Window Base ────────────────────────────────────── */
+html.enco-desktop-app,
+html.enco-desktop-app body {
+  width: 100vw !important;
+  min-width: 0 !important;
+  max-width: 100vw !important;
+  height: 100vh !important;
+  min-height: 0 !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: var(--dsk-bg) !important;
+  background-image: none !important;
+  color: var(--dsk-text) !important;
+  font-family: var(--dsk-font) !important;
+  font-size: 13.5px !important;
+  letter-spacing: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* Sembunyikan kontrol khusus Chrome Extension / Mobile */
+html.enco-desktop-app #btn-open-sidepanel,
+html.enco-desktop-app #btn-open-sidepanel-auth,
+html.enco-desktop-app #btn-open-tab-mode,
+html.enco-desktop-app #btn-open-tab-auth,
+html.enco-desktop-app #mobile-tab-banner,
+html.enco-desktop-app #asik-login-manual-link,
+html.enco-desktop-app #asik-api-selftest,
+html.enco-desktop-app label:has(#asik-login-no-tab),
+html.enco-desktop-app label:has(#asik-api-mode),
+html.enco-desktop-app [data-tab="vpn-proxy"],
+html.enco-desktop-app #ping-monitor-box,
+html.enco-desktop-app .popup__header,
+html.enco-desktop-app #subpage-bar,
+html.enco-desktop-app #enco-officer-bar,
+html.enco-desktop-app .popup__site-link {
+  display: none !important;
+}
+
+/* Scrollbar halus di seluruh workspace desktop */
+html.enco-desktop-app ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+html.enco-desktop-app ::-webkit-scrollbar-track {
+  background: transparent;
+}
+html.enco-desktop-app ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+html.enco-desktop-app ::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* ── 1. Custom Frameless Window Titlebar ───────────────────── */
+.dsk-titlebar {
+  height: var(--dsk-titlebar-h);
+  min-height: var(--dsk-titlebar-h);
+  width: 100%;
+  background: var(--dsk-titlebar-bg);
+  border-bottom: 1px solid var(--dsk-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+  -webkit-app-region: drag;
+  user-select: none;
+  z-index: 9500;
+  flex-shrink: 0;
+}
+
+.dsk-titlebar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dsk-titlebar__logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.dsk-titlebar__name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dsk-text);
+  letter-spacing: -0.01em;
+}
+
+.dsk-titlebar__ver {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--dsk-text-muted);
+  background: var(--dsk-surface-2);
+  border: 1px solid var(--dsk-border);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.dsk-titlebar__running {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dsk-emerald-fg);
+  background: var(--dsk-emerald-bg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-left: 4px;
+}
+
+.dsk-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dsk-emerald);
+  animation: dskPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes dskPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.dsk-titlebar__drag-spacer {
+  flex: 1;
+  height: 100%;
+}
+
+.dsk-titlebar__right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.dsk-tb-icon-btn {
+  position: relative;
+  width: 34px;
+  height: 30px;
+  margin: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsk-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.dsk-tb-icon-btn:hover {
+  background: var(--dsk-surface-hover);
+  color: var(--dsk-text);
+  border-color: var(--dsk-border);
+}
+
+.dsk-notif-btn.has-unread svg {
+  color: var(--dsk-amber-fg);
+  animation: dskBellSwing 1.8s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+@keyframes dskBellSwing {
+  0%, 75%, 100% { transform: rotate(0deg); }
+  80% { transform: rotate(14deg); }
+  86% { transform: rotate(-12deg); }
+  92% { transform: rotate(8deg); }
+  96% { transform: rotate(-5deg); }
+}
+
+.dsk-notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: center;
+}
+
+.dsk-tb-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--dsk-border);
+  margin: 0 6px;
+}
+
+.dsk-win-btn {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--dsk-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.dsk-win-btn:hover {
+  background: var(--dsk-surface-hover);
+  color: var(--dsk-text);
+}
+
+.dsk-win-btn--close:hover {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+/* ── 2. Fluid Organic Waves Splash Screen ──────────────────── */
+#enco-desktop-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: linear-gradient(155deg, #0b1623 0%, #0f2937 48%, #0a1f2c 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.36s ease, transform 0.36s ease;
+}
+
+#enco-desktop-splash.enco-splash--hide {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.enco-splash__waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.enco-splash__center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.enco-splash__badge {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+  padding: 6px;
+  background: linear-gradient(135deg, #2dd4bf, #0ea5e9);
+  box-shadow: 0 16px 40px rgba(14, 165, 233, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.enco-splash__badge img {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  object-fit: cover;
+  display: block;
+}
+
+.enco-splash__title {
+  font-family: var(--dsk-font);
+  font-size: 28px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.enco-splash__subtitle {
+  font-family: var(--dsk-font);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #bae6fd;
+  margin-top: -4px;
+}
+
+.enco-splash__loader {
+  position: relative;
+  z-index: 2;
+  margin-top: 34px;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.enco-splash__bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+}
+
+.enco-splash__bar-fill {
+  width: 44%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981 0%, #38bdf8 100%);
+  animation: encoSplashSlide 1.15s ease-in-out infinite;
+}
+
+.enco-splash__text {
+  font-family: var(--dsk-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+@keyframes encoSplashSlide {
+  0% { transform: translateX(-110%); }
+  50% { transform: translateX(135%); }
+  100% { transform: translateX(-110%); }
+}
+
+/* ── 3. 2-Column Split Login Screen ────────────────────────── */
+html.enco-desktop-app #enco-portal-screen,
+html.enco-desktop-app #enco-update-screen {
+  flex: 1 1 auto !important;
+  height: calc(100vh - var(--dsk-titlebar-h)) !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  background: var(--dsk-bg) !important;
+  padding: 20px 28px !important;
+  overflow-y: auto !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  box-sizing: border-box !important;
+}
+
+.dsk-login-shell {
+  width: 100%;
+  max-width: 880px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(350px, 400px);
+  gap: 24px;
+  align-items: stretch;
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--dsk-shadow-lg);
+}
+
+.dsk-login-showcase {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.12) 0%, rgba(14, 165, 233, 0.08) 55%, var(--dsk-surface-2) 100%);
+  border: 1px solid var(--dsk-border);
+}
+
+.dsk-login-brand-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.dsk-login-brand-pill__img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  flex-shrink: 0;
+}
+
+.dsk-login-brand-pill__name {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--dsk-text);
+}
+
+.dsk-login-brand-pill__tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dsk-emerald-fg);
+}
+
+.dsk-login-showcase__title {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--dsk-text);
+  margin: 0 0 10px 0;
+  letter-spacing: -0.015em;
+}
+
+.dsk-login-showcase__desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--dsk-text-2);
+  margin: 0;
+}
+
+.dsk-login-features {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dsk-login-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.dsk-login-feature__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  color: var(--dsk-emerald-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dsk-login-feature__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dsk-text);
+  line-height: 1.3;
+}
+
+.dsk-login-feature__sub {
+  font-size: 11.5px;
+  color: var(--dsk-text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.dsk-login-showcase__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsk-border);
+}
+
+.dsk-device-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dsk-text-2);
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+html.enco-desktop-app .dsk-login-shell .enco-login-container {
+  max-width: 100% !important;
+  width: 100% !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px !important;
+}
+
+html.enco-desktop-app .dsk-login-shell .enco-login-card {
+  background: var(--dsk-surface-2) !important;
+  border: 1px solid var(--dsk-border) !important;
+  box-shadow: none !important;
+  padding: 22px 20px !important;
+}
+
+/* ── 4. Persistent Landscape Workspace Shell (#main-screen) ── */
+html.enco-desktop-app #main-screen[hidden],
+html.enco-desktop-app #main-screen[style*="display: none"] {
+  display: none !important;
+}
+
+html.enco-desktop-app #main-screen:not([hidden]):not([style*="display: none"]) {
+  flex: 1 !important;
+  height: calc(100vh - var(--dsk-titlebar-h)) !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+html.enco-desktop-app #popup-layout {
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+/* Left Persistent Sidebar */
+.dsk-sidebar {
+  width: var(--dsk-sidebar-w);
+  min-width: var(--dsk-sidebar-w);
+  height: 100%;
+  background: var(--dsk-sidebar-bg);
+  border-right: 1px solid var(--dsk-border);
+  display: flex;
+  flex-direction: column;
+  transition: width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), min-width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+  z-index: 20;
+  flex-shrink: 0;
+}
+
+.dsk-sidebar.is-collapsed {
+  width: var(--dsk-sidebar-collapsed-w);
+  min-width: var(--dsk-sidebar-collapsed-w);
+}
+
+.dsk-sidebar__head {
+  height: 60px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--dsk-border);
+  flex-shrink: 0;
+}
+
+.dsk-sidebar.is-collapsed .dsk-sidebar__head {
+  justify-content: center;
+  padding: 0 10px;
+}
+
+.dsk-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dsk-sidebar.is-collapsed .dsk-sidebar__brand {
+  display: none;
+}
+
+.dsk-sidebar__logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  flex-shrink: 0;
+}
+
+.dsk-sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dsk-sidebar__brand-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--dsk-text);
+  line-height: 1.15;
+}
+
+.dsk-sidebar__brand-sub {
+  font-size: 10.5px;
+  color: var(--dsk-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsk-sidebar__collapse-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--dsk-border);
+  background: var(--dsk-surface-2);
+  color: var(--dsk-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.dsk-sidebar__collapse-btn:hover {
+  background: var(--dsk-surface-hover);
+  color: var(--dsk-text);
+}
+
+.dsk-sidebar__nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dsk-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dsk-nav-group__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dsk-text-muted);
+  padding: 0 10px 5px;
+  white-space: nowrap;
+}
+
+.dsk-sidebar.is-collapsed .dsk-nav-group__label {
+  display: none;
+}
+
+.dsk-nav-item {
+  position: relative;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsk-text-2);
+  font-family: var(--dsk-font);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.dsk-sidebar.is-collapsed .dsk-nav-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.dsk-nav-item:hover {
+  background: var(--dsk-surface-hover);
+  color: var(--dsk-text);
+}
+
+.dsk-nav-item.is-active {
+  background: var(--dsk-emerald-bg);
+  border-color: rgba(16, 185, 129, 0.34);
+  color: var(--dsk-emerald-fg);
+  font-weight: 700;
+}
+
+.dsk-nav-item__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dsk-nav-item__label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsk-sidebar.is-collapsed .dsk-nav-item__label {
+  display: none;
+}
+
+.dsk-nav-item__run-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsk-emerald);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  animation: dskPulse 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.dsk-sidebar.is-collapsed .dsk-nav-item__run-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+}
+
+/* Sidebar Footer Profile Card */
+.dsk-sidebar__footer {
+  padding: 10px;
+  border-top: 1px solid var(--dsk-border);
+  flex-shrink: 0;
+}
+
+.dsk-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: var(--dsk-surface-2);
+  border: 1px solid var(--dsk-border);
+}
+
+.dsk-sidebar.is-collapsed .dsk-profile-card {
+  justify-content: center;
+  padding: 6px;
+}
+
+.dsk-profile-card__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--dsk-emerald-bg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--dsk-emerald-fg);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dsk-sidebar.is-collapsed .dsk-profile-card__avatar,
+.dsk-sidebar.is-collapsed .dsk-profile-card__meta {
+  display: none;
+}
+
+.dsk-profile-card__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.dsk-profile-card__name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dsk-profile-card__name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dsk-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsk-profile-card__role {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--dsk-emerald-fg);
+  background: var(--dsk-emerald-bg);
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dsk-profile-card__sub {
+  font-size: 10.5px;
+  color: var(--dsk-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.dsk-profile-card__logout {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  background: var(--dsk-danger-bg);
+  color: var(--dsk-danger-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.dsk-profile-card__logout:hover {
+  filter: brightness(1.1);
+}
+
+/* ── 5. Right Main Workspace & Topbar ──────────────────────── */
+html.enco-desktop-app .popup {
+  flex: 1 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  background: var(--dsk-bg) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.dsk-topbar {
+  height: 60px;
+  min-height: 60px;
+  padding: 0 22px;
+  background: var(--dsk-surface);
+  border-bottom: 1px solid var(--dsk-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.dsk-topbar__heading {
+  min-width: 0;
+}
+
+.dsk-topbar__title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--dsk-text);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.dsk-topbar__sub {
+  font-size: 11.5px;
+  color: var(--dsk-text-muted);
+  margin: 2px 0 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsk-topbar__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Embedded Sesi ASIK HUD inside Topbar */
+html.enco-desktop-app #dsk-topbar #session-heartbeat-hud {
+  margin: 0 !important;
+  padding: 6px 11px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--dsk-border-strong) !important;
+  background: var(--dsk-surface-2) !important;
+  color: var(--dsk-text) !important;
+  min-height: 34px !important;
+  gap: 10px !important;
+  width: auto !important;
+  box-shadow: none !important;
+}
+
+html.enco-desktop-app #dsk-topbar .session-heartbeat__title {
+  color: var(--dsk-text-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-desktop-app #dsk-topbar .session-heartbeat__text {
+  color: var(--dsk-text) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-desktop-app #dsk-topbar .session-heartbeat__time {
+  color: var(--dsk-text-muted) !important;
+}
+
+.dsk-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html.enco-desktop-app #dsk-topbar #btn-toggle-report,
+html.enco-desktop-app #dsk-topbar #btn-toggle-history,
+html.enco-desktop-app #dsk-topbar #btn-reload-extension {
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0 11px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--dsk-border-strong) !important;
+  background: var(--dsk-surface-2) !important;
+  color: var(--dsk-text-2) !important;
+  font-family: var(--dsk-font) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  position: relative !important;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+html.enco-desktop-app #dsk-topbar #btn-reload-extension {
+  padding: 0 9px !important;
+}
+
+html.enco-desktop-app #dsk-topbar #btn-toggle-report:hover,
+html.enco-desktop-app #dsk-topbar #btn-toggle-history:hover,
+html.enco-desktop-app #dsk-topbar #btn-reload-extension:hover {
+  background: var(--dsk-surface-hover) !important;
+  color: var(--dsk-text) !important;
+  border-color: var(--dsk-sky) !important;
+}
+
+/* Main scrollable workspace body */
+html.enco-desktop-app .popup__body {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 20px 24px 28px !important;
+  background: var(--dsk-bg) !important;
+}
+
+/* ── 6. Desktop Home Dashboard Grid (#tab-home) ────────────── */
+html.enco-desktop-app #tab-home {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+html.enco-desktop-app .menu-dashboard-header {
+  margin-bottom: 16px !important;
+  text-align: left !important;
+}
+
+html.enco-desktop-app .menu-dashboard-header__tag {
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  color: var(--dsk-emerald-fg) !important;
+}
+
+html.enco-desktop-app .menu-dashboard-header__subtitle {
+  font-size: 13px !important;
+  color: var(--dsk-text-muted) !important;
+  margin-top: 3px !important;
+}
+
+html.enco-desktop-app .menu-dashboard-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
+  gap: 14px !important;
+}
+
+html.enco-desktop-app .metro-tile {
+  min-height: 112px !important;
+  padding: 16px 18px !important;
+  border-radius: 14px !important;
+  background: var(--dsk-surface) !important;
+  border: 1px solid var(--dsk-border) !important;
+  box-shadow: var(--dsk-shadow-sm) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  text-align: left !important;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease !important;
+}
+
+html.enco-desktop-app .metro-tile:hover {
+  transform: translateY(-2px) !important;
+  border-color: var(--dsk-emerald) !important;
+  box-shadow: var(--dsk-shadow-md) !important;
+  background: var(--dsk-surface-hover) !important;
+}
+
+html.enco-desktop-app .metro-tile__icon-wrap {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 11px !important;
+  background: var(--dsk-sky-bg) !important;
+  color: var(--dsk-sky-fg) !important;
+  border: 1px solid rgba(14, 165, 233, 0.25) !important;
+}
+
+html.enco-desktop-app .metro-tile[data-tab="daftar-layani"] .metro-tile__icon-wrap,
+html.enco-desktop-app .metro-tile[data-tab="scan-hasil"] .metro-tile__icon-wrap {
+  background: var(--dsk-emerald-bg) !important;
+  color: var(--dsk-emerald-fg) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.enco-desktop-app .metro-tile__title {
+  font-family: var(--dsk-font) !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  color: var(--dsk-text) !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+html.enco-desktop-app .metro-tile__desc {
+  font-family: var(--dsk-font) !important;
+  font-size: 12px !important;
+  color: var(--dsk-text-muted) !important;
+  margin-top: 2px !important;
+}
+
+/* ── 7. Wide 2-Column Split Workspace (.dl-panel) ──────────── */
+html.enco-desktop-app .tab-panel {
+  max-width: 1240px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+html.enco-desktop-app .dl-panel.dsk-split-ready {
+  display: grid !important;
+  grid-template-columns: minmax(320px, 370px) minmax(0, 1fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+@media (max-width: 980px) {
+  html.enco-desktop-app .dl-panel.dsk-split-ready {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.dsk-split-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: var(--dsk-shadow-sm);
+}
+
+.dsk-split-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  border-radius: 14px;
+  padding: 16px;
+  min-height: 420px;
+  box-shadow: var(--dsk-shadow-sm);
+}
+
+html.enco-desktop-app .dsk-split-left .dl-config-card {
+  background: var(--dsk-surface-2) !important;
+  border: 1px solid var(--dsk-border) !important;
+  border-radius: 11px !important;
+  padding: 12px !important;
+}
+
+html.enco-desktop-app .dl-stats-strip,
+html.enco-desktop-app .dl-stats-bar {
+  border-radius: 11px !important;
+  border: 1px solid var(--dsk-border) !important;
+  background: var(--dsk-surface-2) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html.enco-desktop-app .dl-patient-list,
+html.enco-desktop-app #dl-patient-list {
+  gap: 7px !important;
+}
+
+html.enco-desktop-app .dl-patient-item,
+html.enco-desktop-app #dl-patient-list > li {
+  border-radius: 10px !important;
+  border: 1px solid var(--dsk-border) !important;
+  background: var(--dsk-surface-2) !important;
+  padding: 10px 12px !important;
+}
+
+/* Mode cards (Pendaftaran / Pelayanan / Pasien) — 2-3 kolom rapi */
+html.enco-desktop-app .pelayanan-mode-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) !important;
+  gap: 14px !important;
+}
+
+html.enco-desktop-app .pelayanan-mode-card,
+html.enco-desktop-app .session-picker-card {
+  background: var(--dsk-surface) !important;
+  border: 1px solid var(--dsk-border) !important;
+  border-radius: 14px !important;
+  padding: 16px !important;
+  box-shadow: var(--dsk-shadow-sm) !important;
+}
+
+html.enco-desktop-app .pelayanan-mode-card:hover {
+  border-color: var(--dsk-emerald) !important;
+  transform: translateY(-2px);
+}
+
+/* Tab Pengaturan & Rapihkan Data */
+html.enco-desktop-app #tab-pengaturan {
+  max-width: 780px;
+}
+
+html.enco-desktop-app #tab-pengaturan .form {
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--dsk-shadow-sm);
+}
+
+html.enco-desktop-app #pendaftaran-fab,
+html.enco-desktop-app #btn-footer {
+  background: var(--dsk-surface) !important;
+  border-top: 1px solid var(--dsk-border) !important;
+  padding: 12px 24px !important;
+}
+
+/* ── 8. Slide-Over Drawers (Laporan & Riwayat) ─────────────── */
+html.enco-desktop-app #report-sidebar,
+html.enco-desktop-app #history-sidebar {
+  position: fixed !important;
+  top: var(--dsk-titlebar-h) !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: min(460px, 92vw) !important;
+  max-width: 460px !important;
+  height: calc(100vh - var(--dsk-titlebar-h)) !important;
+  z-index: 8800 !important;
+  background: var(--dsk-surface) !important;
+  border-left: 1px solid var(--dsk-border-strong) !important;
+  box-shadow: -12px 0 36px rgba(2, 6, 23, 0.45) !important;
+}
+
+html.enco-desktop-app #history-backdrop {
+  position: fixed !important;
+  inset: var(--dsk-titlebar-h) 0 0 0 !important;
+  z-index: 8700 !important;
+  background: rgba(2, 6, 23, 0.5) !important;
+  backdrop-filter: blur(2px) !important;
+}
+
+html.enco-desktop-app .rd-modal {
+  max-width: min(820px, calc(100vw - 48px)) !important;
+  max-height: 86vh !important;
+}
+
+/* ── 9. Modals (Notifikasi Lonceng, Tentang Aplikasi, Login) ─ */
+.m3-exit-overlay {
+  position: fixed;
+  inset: var(--dsk-titlebar-h) 0 0 0;
+  z-index: 9800;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: dskModalIn 0.18s ease;
+}
+
+.m3-exit-overlay--closing {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+@keyframes dskModalIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.m3-exit-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 82vh;
+  background: var(--dsk-surface);
+  border: 1px solid var(--dsk-border-strong);
+  border-radius: 16px;
+  padding: 20px;
+  color: var(--dsk-text);
+  box-shadow: var(--dsk-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.m3-notif-header,
+.m3-exit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.m3-notif-header__left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.m3-exit-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--dsk-emerald-bg);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: var(--dsk-emerald-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.m3-exit-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--dsk-text);
+}
+
+.m3-notif-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--dsk-text-muted);
+}
+
+.m3-notif-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--dsk-border);
+  background: var(--dsk-surface-2);
+  color: var(--dsk-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.m3-notif-close:hover {
+  background: var(--dsk-surface-hover);
+  color: var(--dsk-text);
+}
+
+.m3-notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 54vh;
+  padding-right: 2px;
+}
+
+.m3-notif-empty {
+  text-align: center;
+  padding: 28px 16px;
+  font-size: 13px;
+  color: var(--dsk-text-muted);
+  background: var(--dsk-surface-2);
+  border-radius: 12px;
+  border: 1px dashed var(--dsk-border-strong);
+}
+
+.m3-notif-item {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--dsk-surface-2);
+  border: 1px solid var(--dsk-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m3-notif-item.is-new {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--dsk-emerald-bg);
+}
+
+.m3-notif-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.m3-notif-level {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.m3-notif-level--info {
+  background: var(--dsk-sky-bg);
+  color: var(--dsk-sky-fg);
+}
+
+.m3-notif-level--warn {
+  background: var(--dsk-amber-bg);
+  color: var(--dsk-amber-fg);
+}
+
+.m3-notif-new-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--dsk-emerald);
+  color: #ffffff;
+}
+
+.m3-notif-item__time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dsk-text-muted);
+}
+
+.m3-notif-item__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--dsk-text);
+}
+
+.m3-notif-item__msg {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dsk-text-2);
+  white-space: pre-line;
+}
+
+.enco-about-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--dsk-border);
+  flex-shrink: 0;
+}
+
+.enco-about-version-pill {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--dsk-emerald-bg);
+  color: var(--dsk-emerald-fg);
+}
+
+.enco-about-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--dsk-text-2);
+}
+
+.enco-about-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--dsk-surface-2);
+  border: 1px solid var(--dsk-border);
+}
+
+.enco-about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.enco-about-row__lbl {
+  color: var(--dsk-text-muted);
+}
+
+.enco-about-row__val {
+  font-weight: 700;
+  color: var(--dsk-text);
+}
+
+.enco-about-link {
+  color: var(--dsk-emerald-fg);
+  text-decoration: none;
+}
+
+.m3-exit-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.m3-exit-cancel {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: 1px solid var(--dsk-border-strong);
+  background: var(--dsk-surface-2);
+  color: var(--dsk-text);
+  font-family: var(--dsk-font);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.m3-exit-cancel:hover {
+  background: var(--dsk-surface-hover);
+}
+
+/* ── 10. Light Mode Comprehensive Overrides (WCAG AA) ──────── */
+html.enco-desktop-app[data-theme="light"] .enco-login-label,
+html.enco-desktop-app[data-theme="light"] .field__label,
+html.enco-desktop-app[data-theme="light"] .field__toggle-label,
+html.enco-desktop-app[data-theme="light"] .pelayanan-mode-header__title,
+html.enco-desktop-app[data-theme="light"] .pelayanan-mode-card__title,
+html.enco-desktop-app[data-theme="light"] .session-picker-card__filename,
+html.enco-desktop-app[data-theme="light"] .promo-placeholder__heading,
+html.enco-desktop-app[data-theme="light"] .history-sidebar__title,
+html.enco-desktop-app[data-theme="light"] .report-sidebar__title,
+html.enco-desktop-app[data-theme="light"] .dl-stat-val,
+html.enco-desktop-app[data-theme="light"] .dl-stat__val {
+  color: var(--dsk-text) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] .field__hint,
+html.enco-desktop-app[data-theme="light"] .pelayanan-mode-header__subtitle,
+html.enco-desktop-app[data-theme="light"] .pelayanan-mode-card__desc,
+html.enco-desktop-app[data-theme="light"] .session-picker-card__desc,
+html.enco-desktop-app[data-theme="light"] .promo-placeholder__body,
+html.enco-desktop-app[data-theme="light"] .dl-status-msg,
+html.enco-desktop-app[data-theme="light"] #dl-status-msg,
+html.enco-desktop-app[data-theme="light"] #dl-setup-summary,
+html.enco-desktop-app[data-theme="light"] #tl-setup-summary,
+html.enco-desktop-app[data-theme="light"] #tl-excel-info,
+html.enco-desktop-app[data-theme="light"] .dl-stat-label,
+html.enco-desktop-app[data-theme="light"] .dl-stat__lbl {
+  color: var(--dsk-text-muted) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #enco-portal-screen .enco-login-card div[style*="color: #f8fafc"],
+html.enco-desktop-app[data-theme="light"] #enco-portal-screen div[style*="color: #f8fafc"],
+html.enco-desktop-app[data-theme="light"] #tab-scan-hasil span[style*="color: #f8fafc"] {
+  color: var(--dsk-text) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #enco-portal-screen div[style*="color: #94a3b8"],
+html.enco-desktop-app[data-theme="light"] #enco-portal-screen label[style*="color: #cbd5e1"],
+html.enco-desktop-app[data-theme="light"] #tab-daftar-layani label[style*="color: #cbd5e1"],
+html.enco-desktop-app[data-theme="light"] #tab-tatalaksana-lanjutan label[style*="color: #cbd5e1"],
+html.enco-desktop-app[data-theme="light"] #tab-scan-hasil label[style*="color: #cbd5e1"] {
+  color: var(--dsk-text-2) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] .enco-login-input,
+html.enco-desktop-app[data-theme="light"] .field__input,
+html.enco-desktop-app[data-theme="light"] .field__select,
+html.enco-desktop-app[data-theme="light"] .report-search-input,
+html.enco-desktop-app[data-theme="light"] .report-date-select,
+html.enco-desktop-app[data-theme="light"] .report-date-input {
+  background: var(--dsk-input-bg) !important;
+  color: var(--dsk-text) !important;
+  border: 1px solid var(--dsk-border-strong) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] .dl-btn-subtle,
+html.enco-desktop-app[data-theme="light"] .btn--secondary,
+html.enco-desktop-app[data-theme="light"] .dl-page-btn,
+html.enco-desktop-app[data-theme="light"] .dl-filter-chip,
+html.enco-desktop-app[data-theme="light"] .btn-switch-mode {
+  background: var(--dsk-surface-2) !important;
+  color: var(--dsk-text) !important;
+  border-color: var(--dsk-border-strong) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] .dl-filter-chip--active {
+  background: var(--dsk-emerald) !important;
+  color: #ffffff !important;
+  border-color: var(--dsk-emerald) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #dl-btn-download-template,
+html.enco-desktop-app[data-theme="light"] #tl-btn-download-template {
+  background: var(--dsk-emerald-bg) !important;
+  color: var(--dsk-emerald-fg) !important;
+  border-color: rgba(5, 150, 105, 0.35) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #dl-btn-fetch-bankot,
+html.enco-desktop-app[data-theme="light"] #tl-btn-scan,
+html.enco-desktop-app[data-theme="light"] #sh-target-portal-badge {
+  background: var(--dsk-sky-bg) !important;
+  color: var(--dsk-sky-fg) !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #asik-login-screen > div,
+html.enco-desktop-app[data-theme="light"] #enco-login-screen .enco-officer-popup-card,
+html.enco-desktop-app[data-theme="light"] #modal-ckgbankot-picker > div {
+  background: var(--dsk-surface) !important;
+  color: var(--dsk-text) !important;
+  border-color: var(--dsk-border-strong) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #asik-login-screen input,
+html.enco-desktop-app[data-theme="light"] #asik-login-screen select {
+  background: var(--dsk-input-bg) !important;
+  color: var(--dsk-text) !important;
+  border-color: var(--dsk-border-strong) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #asik-login-screen label,
+html.enco-desktop-app[data-theme="light"] #asik-login-screen div[style*="color: #f8fafc"],
+html.enco-desktop-app[data-theme="light"] #enco-login-screen div[style*="color: #f8fafc"],
+html.enco-desktop-app[data-theme="light"] #enco-login-screen .enco-officer-item {
+  color: var(--dsk-text) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] .enco-officer-list {
+  background: var(--dsk-surface-2) !important;
+  border-color: var(--dsk-border-strong) !important;
+}
+
+html.enco-desktop-app[data-theme="light"] #report-sidebar .report-sidebar__header,
+html.enco-desktop-app[data-theme="light"] #report-sidebar .report-sidebar__subbar,
+html.enco-desktop-app[data-theme="light"] #report-sidebar .report-sidebar__footer,
+html.enco-desktop-app[data-theme="light"] #history-sidebar .history-sidebar__header,
+html.enco-desktop-app[data-theme="light"] #history-sidebar .history-sidebar__subbar,
+html.enco-desktop-app[data-theme="light"] #history-sidebar .history-sidebar__footer {
+  background: var(--dsk-surface-2) !important;
+  border-color: var(--dsk-border) !important;
+  color: var(--dsk-text) !important;
+}
+
+/* Responsif untuk jendela sempit (~920px) */
+@media (max-width: 960px) {
+  .dsk-login-shell {
+    grid-template-columns: 1fr;
+    max-width: 460px;
+  }
+  .dsk-login-showcase {
+    display: none;
+  }
+  .dsk-topbar {
+    padding: 0 14px;
+  }
+  .dsk-topbar__sub {
+    display: none;
+  }
+}

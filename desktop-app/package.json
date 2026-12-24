@@ -1,0 +1,16 @@
+{
+  "name": "enco-desktop",
+  "version": "1.2.0",
+  "description": "ENCO - Entry CKG Otomatis (Windows Standalone Desktop App)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "sync": "node scripts/sync-web.mjs",
+    "dev": "node scripts/dev-run.mjs",
+    "build": "node scripts/build-exe.mjs"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  }
+}

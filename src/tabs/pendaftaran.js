@@ -121,11 +121,11 @@ export function init({ konfigurasi } = {}) {
       sessionTargetTagEl.textContent = category === "UMUM" ? "PENDAFTARAN UMUM" : "PENDAFTARAN SEKOLAH";
     }
 
-    if (sessionFileNameEl) sessionFileNameEl.textContent = "Memuat sesi dari Cloud R2...";
+    if (sessionFileNameEl) sessionFileNameEl.textContent = "Memuat riwayat sesi...";
     if (sessionTimeEl) sessionTimeEl.textContent = "Sinkronisasi...";
     if (btnResumeSession) {
       btnResumeSession.disabled = true;
-      btnResumeSession.innerHTML = `<span class="spin">⏳</span> <span>Memuat Sesi dari Cloud...</span>`;
+      btnResumeSession.innerHTML = `<span class="spin">⏳</span> <span>Memuat Sesi...</span>`;
     }
 
     try {
@@ -167,7 +167,7 @@ export function init({ konfigurasi } = {}) {
             const timeStr = item.dateStr || new Date(item.timestamp || Date.now()).toLocaleDateString("id-ID");
             const file = item.fileName || "Sesi";
             const tot = item.total ? `(${item.total} Pasien)` : "";
-            return `<option value="${escapeHtml(item.id)}">${idx + 1}. ${escapeHtml(file)} - ${escapeHtml(timeStr)} ${tot}</option>`;
+            return `<option value="${escapeHtml(item.id)}">${idx + 1}. ${escapeHtml(file)} - ${escapeHtml(timeStr)} ${escapeHtml(tot)}</option>`;
           }).join("");
         } else if (sectionOtherSessionsEl) {
           sectionOtherSessionsEl.hidden = true;
@@ -249,13 +249,13 @@ export function init({ konfigurasi } = {}) {
     btnResumeSession.addEventListener("click", async () => {
       if (!currentLatestSession) return;
       btnResumeSession.disabled = true;
-      btnResumeSession.innerHTML = `<span class="spin">⏳</span> <span>Mengunduh data antrean dari Cloud R2...</span>`;
+      btnResumeSession.innerHTML = `<span class="spin">⏳</span> <span>Memuat data antrean...</span>`;
       try {
         const success = await resumeFromLogEntry(currentLatestSession);
         if (success) {
           setPendaftaranMode(selectedCategory || "UMUM");
         } else {
-          alert("Gagal memuat data sesi dari Cloud R2. Silakan coba lagi.");
+          alert("Gagal memuat data sesi. Silakan coba lagi.");
         }
       } finally {
         btnResumeSession.disabled = false;
@@ -293,7 +293,7 @@ export function init({ konfigurasi } = {}) {
         if (success) {
           setPendaftaranMode(selectedCategory || "UMUM");
         } else {
-          alert("Gagal memuat sesi riwayat dari Cloud R2.");
+          alert("Gagal memuat sesi riwayat. Silakan coba lagi.");
         }
       } finally {
         btnLoadOlderSession.disabled = false;
@@ -307,7 +307,7 @@ export function init({ konfigurasi } = {}) {
     btnDeleteActiveSession.addEventListener("click", async () => {
       if (!currentLatestSession?.id) return;
       const fileName = currentLatestSession.fileName || "Sesi Pendaftaran";
-      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnDeleteActiveSession.disabled = true;
       try {
@@ -337,7 +337,7 @@ export function init({ konfigurasi } = {}) {
       }
       const target = currentCategorySessions.find(s => s.id === selectedId);
       const fileName = target?.fileName || "Sesi Riwayat";
-      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnDeleteOlderSession.disabled = true;
       try {
@@ -643,21 +643,8 @@ export function init({ konfigurasi } = {}) {
             return;
           }
 
-          const targetUrl = TARGET_URLS[selectedCategory] || TARGET_URLS.UMUM;
-          let tabId;
-          try {
-            const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-            const pendaftaranTab = tabs.find(t => (t.url || "").includes("ckg-pendaftaran"));
-            if (pendaftaranTab) {
-              tabId = pendaftaranTab.id;
-              await chrome.tabs.update(tabId, { active: true });
-            } else {
-              tabId = (await chrome.tabs.create({ url: targetUrl })).id;
-            }
-          } catch (err) {
-            console.error("[Pendaftaran] Gagal membuka tab:", err);
-            return;
-          }
+          // Full backend: pendaftaran berjalan lewat API tanpa membuka tab ASIK.
+          const tabId = -1;
 
           patients[originalIndex]._status = "in-progress";
           patients[originalIndex].category = selectedCategory;
@@ -937,6 +924,12 @@ export function init({ konfigurasi } = {}) {
           status: g > 0 ? "Selesai Sebagian" : "Selesai",
           keterangan: `Pendaftaran selesai: ${b} berhasil daftar, ${t} sudah terdaftar, ${g} gagal.`
         }).catch(e => console.warn("[ENCO Sync] syncLog error:", e));
+        if (msg.type === "PENDAFTARAN_QUEUE_DONE") {
+          window.encoAlert?.(
+            `Proses Pendaftaran telah selesai.\n\nBerhasil: ${b} · Sudah Terdaftar: ${t} · Gagal: ${g}`,
+            { title: "Proses Selesai" }
+          );
+        }
       }
     }
   });
@@ -1036,21 +1029,8 @@ export function init({ konfigurasi } = {}) {
       return;
     }
 
-    const targetUrl = TARGET_URLS[selectedCategory] || TARGET_URLS.UMUM;
-    let tabId;
-    try {
-      const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-      const pendaftaranTab = tabs.find(t => (t.url || "").includes("ckg-pendaftaran"));
-      if (pendaftaranTab) {
-        tabId = pendaftaranTab.id;
-        await chrome.tabs.update(tabId, { active: true });
-      } else {
-        tabId = (await chrome.tabs.create({ url: targetUrl })).id;
-      }
-    } catch (err) {
-      console.error("[Pendaftaran] Gagal membuka tab:", err);
-      return;
-    }
+    // Full backend: pendaftaran bulk berjalan lewat API tanpa membuka tab ASIK.
+    const tabId = -1;
 
     let activeLog = await getActiveLogId("pendaftaran");
     if (!activeLog) {
@@ -1147,20 +1127,27 @@ export function init({ konfigurasi } = {}) {
             // Standardize fields from Excel
             item.sekolah = cleanRow.sekolah || cleanRow.namasekolah || cleanRow.sekolahmadrasah || cleanRow.namamadrasah || item.sekolah || "";
             item.kelas = cleanRow.kelas || cleanRow.tingkat || cleanRow.jenjang || cleanRow.jenjangpendidikan || item.kelas || "";
-            const rawWa = String(cleanRow.nowhatsapp || cleanRow.nowa || cleanRow.nomorwa || cleanRow.nohp || cleanRow.hp || cleanRow.telp || cleanRow.notelepon || cleanRow.wa || "").trim();
+            const rawWa = String(cleanRow.nowhatsappaktif || cleanRow.nowhatsapp || cleanRow.nowa || cleanRow.nomorwa || cleanRow.nohp || cleanRow.hp || cleanRow.telp || cleanRow.notelepon || cleanRow.wa || "").trim();
             const waDigits = rawWa.replace(/\D/g, "").replace(/^0+/, "");
             item.wa = waDigits.length >= 6 ? rawWa : "081225566666";
             item.jeniskelamin = sanitizeGender(cleanRow.jeniskelamin || cleanRow.jk || cleanRow.gender || "");
             item.tanggallahir = sanitizeDate(cleanRow.tanggallahir || cleanRow.tgllahir || cleanRow.tgl_lahir || cleanRow.tanggal || cleanRow.tgl || cleanRow.ttl || cleanRow.dob || cleanRow.birthdate || cleanRow.tgllhr || cleanRow.tanggallhr || cleanRow.lahir || "");
             item.tahunlahir = cleanRow.tahunlahir || cleanRow.tahun || "";
             item.bulanlahir = cleanRow.bulanlahir || cleanRow.bulan || "";
-            item.statuspernikahan = cleanRow.statuspernikahan || cleanRow.statusnikah || cleanRow.nikah || "";
+            item.statuspernikahan = cleanRow.statuspernikahan || cleanRow.statusperkawinan || cleanRow.statusnikah || cleanRow.nikah || "";
+            item.disabilitas = cleanRow.penyandangdisabilitas || cleanRow.disabilitas || cleanRow.disability || "";
+            item.has_disability = item.disabilitas;
             item.pekerjaan = cleanRow.pekerjaan || cleanRow.job || "";
             item.provinsi = cleanRow.provinsi || cleanRow.province || "";
             item.kabkota = cleanRow.kabkota || cleanRow.kota || cleanRow.kabupaten || cleanRow.city || "";
             item.kecamatan = cleanRow.kecamatan || cleanRow.district || "";
             item.kelurahan = cleanRow.kelurahan || cleanRow.desa || cleanRow.subdistrict || cleanRow.desaataukelurahan || "";
-            item.detailalamat = cleanRow.detailalamat || cleanRow.detaildomisili || cleanRow.alamat || cleanRow.address || "";
+            item.detailalamat = cleanRow.detailalamatdomisili || cleanRow.detailalamat || cleanRow.detaildomisili || cleanRow.alamat || cleanRow.address || "";
+            item.wali_nik = sanitizeNik(cleanRow.nikwali || cleanRow.walinik || "");
+            item.wali_fullname = sanitizeName(cleanRow.namalengkapwali || cleanRow.namawali || cleanRow.walifullname || "");
+            item.wali_birth_date = sanitizeDate(cleanRow.tanggallahirwali || cleanRow.tgllahirwali || cleanRow.walibirthdate || "");
+            item.wali_gender = sanitizeGender(cleanRow.jeniskelaminwali || cleanRow.jkwali || cleanRow.waligender || "");
+            item.wali_phone_number = String(cleanRow.nowhatsappwali || cleanRow.nowawali || cleanRow.waliphonenumber || "").trim();
 
             if (cleanNikVal && cleanNikVal.length !== 16) {
               item._status = "invalid-nik";
@@ -1382,6 +1369,38 @@ export function init({ konfigurasi } = {}) {
     resetMode: () => setPendaftaranMode(null),
     showSessionPicker: showPendaftaranSessionPicker,
     resumeFromLog: resumeFromLogEntry,
+    loadExternalPatients: async function ({ patients: incoming = [], category = "UMUM", fileName = "Rapihkan Data" } = {}) {
+      if (!Array.isArray(incoming) || !incoming.length) return false;
+      const targetCat = String(category || "UMUM").toUpperCase() === "SEKOLAH" ? "SEKOLAH" : "UMUM";
+      selectedCategory = targetCat;
+      setPendaftaranMode(targetCat);
+      patients = incoming.map(p => ({
+        ...p,
+        category: targetCat,
+        _status: "idle",
+        _nomorTiket: null,
+        _errorMsg: ""
+      }));
+      const newEntry = await addLogEntry("pendaftaran", {
+        fileName: fileName || "Rapihkan Data",
+        category: targetCat,
+        total: patients.length,
+        berhasil: 0,
+        gagal: 0,
+        sebagian: 0,
+        pernahInput: 0,
+        status: "idle",
+        data: patients
+      }).catch(() => null);
+      if (newEntry?.id) {
+        await setActiveLogId("pendaftaran", newEntry.id).catch(() => {});
+      }
+      savePatientsToSession();
+      renderPatients();
+      setHasDataState(true);
+      checkErrorButtonVisibility();
+      return true;
+    },
     createNewSession: async function (customName) {
       if (!patients || !patients.length) {
         alert("Tidak ada data pendaftaran yang dimuat. Silakan upload file Excel terlebih dahulu.");

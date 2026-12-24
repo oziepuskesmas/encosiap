@@ -374,6 +374,18 @@ export async function init() {
   async function saveAndApply() {
     await chrome.storage.local.set({ vpn_config: state });
     updateUI();
+    if (typeof window !== "undefined" && window.__ENCO_ANDROID__) {
+      if (statusMsg) {
+        statusMsg.hidden = false;
+        statusMsg.textContent =
+          "ℹ️ Proxy Chrome tidak berlaku di APK Android — gunakan aplikasi VPN / 1.1.1.1 WARP di HP. Safe Throttle tetap aktif.";
+        setTimeout(() => {
+          if (statusMsg) statusMsg.hidden = true;
+        }, 4500);
+      }
+      setTimeout(refreshNetworkInfo, 800);
+      return;
+    }
     const ok = await setChromeProxy(state);
     if (statusMsg) {
       statusMsg.hidden = false;

@@ -6,18 +6,91 @@
 
 const STORAGE_KEY = "enco_log_history";
 const ACTIVE_LOG_PREFIX = "enco_active_log_";
+const PENDING_DELETED_KEY = "enco_pending_deleted_sessions";
+const PENDING_DELETE_TTL_MS = 10 * 60 * 1000;
 const CKG_API_BASE = "https://ckgbankot.web.id";
-const ENCO_WEB_API_BASE = "https://enco.web.id";
+const ENCO_WEB_API_BASE = "https://tokozie.web.id";
 
 const listeners = new Set();
 const syncTimeoutMap = new Map();
+
+function cancelPendingSyncForMenu(menu, logId = null) {
+  if (logId) {
+    const key = `${menu}_${logId}`;
+    if (syncTimeoutMap.has(key)) {
+      clearTimeout(syncTimeoutMap.get(key));
+      syncTimeoutMap.delete(key);
+    }
+    return;
+  }
+  const prefix = `${menu}_`;
+  for (const [k, timer] of syncTimeoutMap.entries()) {
+    if (k.startsWith(prefix)) {
+      clearTimeout(timer);
+      syncTimeoutMap.delete(k);
+    }
+  }
+}
+
+export async function getPendingDeletedMap(menu) {
+  try {
+    const res = await chrome.storage.local.get(PENDING_DELETED_KEY);
+    const all = res[PENDING_DELETED_KEY] || {};
+    const menuMap = all[menu] || {};
+    const now = Date.now();
+    const fresh = {};
+    let changed = false;
+    for (const [id, ts] of Object.entries(menuMap)) {
+      if (now - Number(ts || 0) < PENDING_DELETE_TTL_MS) {
+        fresh[id] = ts;
+      } else {
+        changed = true;
+      }
+    }
+    if (changed) {
+      all[menu] = fresh;
+      await chrome.storage.local.set({ [PENDING_DELETED_KEY]: all }).catch(() => {});
+    }
+    return fresh;
+  } catch (_) {
+    return {};
+  }
+}
+
+async function markSessionsDeleted(menu, ids = []) {
+  const cleanIds = ids.filter(Boolean);
+  if (!cleanIds.length) return;
+  try {
+    const res = await chrome.storage.local.get(PENDING_DELETED_KEY);
+    const all = res[PENDING_DELETED_KEY] || {};
+    const menuMap = { ...(all[menu] || {}) };
+    const now = Date.now();
+    for (const id of cleanIds) {
+      menuMap[id] = now;
+    }
+    all[menu] = menuMap;
+    await chrome.storage.local.set({ [PENDING_DELETED_KEY]: all });
+  } catch (_) {}
+}
+
+async function clearPendingDeleted(menu, id) {
+  if (!id) return;
+  try {
+    const res = await chrome.storage.local.get(PENDING_DELETED_KEY);
+    const all = res[PENDING_DELETED_KEY] || {};
+    if (all[menu] && all[menu][id]) {
+      delete all[menu][id];
+      await chrome.storage.local.set({ [PENDING_DELETED_KEY]: all }).catch(() => {});
+    }
+  } catch (_) {}
+}
 
 async function getAuthSessionContext() {
   try {
     const data = await chrome.storage.local.get(["enco_user_session", "enco_web_session"]);
     const ckgUser = data.enco_user_session?.nama_user;
     if (ckgUser && ckgUser.trim()) {
-      const slug = ckgUser.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
+      const slug = encodeURIComponent(ckgUser.trim().toLowerCase());
       return {
         mode: "ckgbankot",
         petugas: ckgUser,
@@ -28,7 +101,7 @@ async function getAuthSessionContext() {
     const webSession = data.enco_web_session;
     if (webSession && webSession.token) {
       const rawId = String(webSession.tenant?.id || webSession.user?.id || "client");
-      const slug = rawId.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
+      const slug = encodeURIComponent(rawId.trim().toLowerCase());
       return {
         mode: "enco_web",
         petugas: webSession.tenant?.name || webSession.user?.full_name || "ENCO Client",
@@ -68,16 +141,16 @@ async function getCurrentPetugasName() {
 /**
  * Jadwalkan sinkronisasi sesi ke Cloud R2 secara debounced
  */
-function scheduleCloudR2Sync(menu, sessionObj) {
+function scheduleCloudR2Sync(menu, sessionObj, capturedCtx = null) {
   if (!sessionObj || !sessionObj.id) return;
-  const syncKey = `${menu}_${sessionObj.id}`;
+  const syncKey = `${capturedCtx?.storageKey || menu}_${sessionObj.id}`;
   if (syncTimeoutMap.has(syncKey)) {
     clearTimeout(syncTimeoutMap.get(syncKey));
   }
   syncTimeoutMap.set(syncKey, setTimeout(async () => {
     syncTimeoutMap.delete(syncKey);
     try {
-      const ctx = await getAuthSessionContext();
+      const ctx = capturedCtx || await getAuthSessionContext();
       if (ctx.mode === "enco_web" && ctx.token) {
         await fetch(`${ENCO_WEB_API_BASE}/api/saas/sessions`, {
           method: "POST",
@@ -122,20 +195,39 @@ function scheduleCloudR2Sync(menu, sessionObj) {
  * Sinkronisasi penghapusan sesi dari Cloud R2
  */
 async function syncSessionDeleteToCloud(menu, sessionId) {
+  if (!sessionId) return;
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 150000) : null;
   try {
     const ctx = await getAuthSessionContext();
-    if (ctx.mode !== "ckgbankot") return;
-    await fetch(`${CKG_API_BASE}/api/enco/sessions?id=${encodeURIComponent(sessionId)}&petugas=${encodeURIComponent(ctx.petugas)}&menu=${encodeURIComponent(menu)}`, {
-      method: "DELETE"
-    });
+    if (ctx.mode === "ckgbankot") {
+      const res = await fetch(`${CKG_API_BASE}/api/enco/sessions?id=${encodeURIComponent(sessionId)}&petugas=${encodeURIComponent(ctx.petugas)}&menu=${encodeURIComponent(menu)}`, {
+        method: "DELETE",
+        signal: ctrl?.signal
+      });
+      if (res.ok) {
+        // Keep pending-deleted entry until syncCloudR2History observes it absent from server list (or TTL expires)
+      }
+    } else if (ctx.mode === "enco_web" && ctx.token) {
+      const res = await fetch(`${ENCO_WEB_API_BASE}/api/saas/sessions?id=${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${ctx.token}` },
+        signal: ctrl?.signal
+      });
+      if (res.ok) {
+        // Keep pending-deleted entry until syncCloudR2History observes it absent from server list (or TTL expires)
+      }
+    }
   } catch (err) {
     console.warn("[historyService] Gagal hapus sesi dari Cloud R2:", err);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
 // Throttle map untuk sinkronisasi dari Cloud R2 agar tidak flood request
 const lastCloudFetchTimes = new Map();
-let isCloudFetching = false;
+const cloudFetchingMenus = new Set();
 
 /**
  * Sinkronisasi data sesi dari Cloud R2 ke penyimpanan lokal akun
@@ -147,10 +239,10 @@ export async function syncCloudR2History(menu = "pendaftaran", force = false) {
   if (!force && now - lastTime < 5000) {
     return; // Hindari request ganda dalam 5 detik
   }
-  if (isCloudFetching) return;
+  if (cloudFetchingMenus.has(menu)) return;
 
   try {
-    isCloudFetching = true;
+    cloudFetchingMenus.add(menu);
     lastCloudFetchTimes.set(menu, now);
 
     const ctx = await getAuthSessionContext();
@@ -170,9 +262,12 @@ export async function syncCloudR2History(menu = "pendaftaran", force = false) {
     if (data.success && Array.isArray(data.data)) {
       const localData = await chrome.storage.local.get(storageKey);
       const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
+      const pendingDeleted = await getPendingDeletedMap(menu);
 
-      // Gantikan seluruh daftar sesi menu ini dengan snapshot resmi dari server aktif
-      allHist[menu] = data.data.map(normalizeCloudSessionRow);
+      // Gantikan seluruh daftar sesi menu ini dengan snapshot resmi dari server aktif, kecuali yang baru dihapus
+      allHist[menu] = data.data
+        .map(normalizeCloudSessionRow)
+        .filter(row => row && !pendingDeleted[row.id]);
 
       // Ambil detail lengkap data pasien untuk sesi aktif / pertama jika diperlukan
       if (allHist[menu].length > 0 && (!allHist[menu][0].data || allHist[menu][0].data.length === 0) && allHist[menu][0].id) {
@@ -194,6 +289,17 @@ export async function syncCloudR2History(menu = "pendaftaran", force = false) {
         } catch (_) { }
       }
 
+      // Re-read pending deletes right before commit in case user deleted a log while fetch was in-flight
+      const latestPendingDeleted = await getPendingDeletedMap(menu);
+      allHist[menu] = allHist[menu].filter(row => row && !latestPendingDeleted[row.id]);
+
+      const serverIdSet = new Set(data.data.map(r => r?.id).filter(Boolean));
+      for (const pendingId of Object.keys(latestPendingDeleted)) {
+        if (!serverIdSet.has(pendingId)) {
+          await clearPendingDeleted(menu, pendingId);
+        }
+      }
+
       await chrome.storage.local.set({ [storageKey]: allHist });
       notifyChange(menu, allHist[menu]);
       return allHist[menu];
@@ -201,7 +307,7 @@ export async function syncCloudR2History(menu = "pendaftaran", force = false) {
   } catch (err) {
     console.warn("[historyService] syncCloudR2History warning:", err);
   } finally {
-    isCloudFetching = false;
+    cloudFetchingMenus.delete(menu);
   }
 }
 
@@ -217,7 +323,7 @@ export function formatLogDate(timestamp = Date.now()) {
   const year = d.getFullYear();
   const hours = pad(d.getHours());
   const mins = pad(d.getMinutes());
-  return `${day}/${month}/${year}, ${hours}:${mins}`;
+  return `${day}-${month}-${year}, ${hours}:${mins}`;
 }
 
 export async function getHistoryEntryDetail(menu, logId) {
@@ -259,6 +365,17 @@ export async function getHistoryEntryDetail(menu, logId) {
   return entry;
 }
 
+export async function getLocalHistory(menu) {
+  try {
+    const ctx = await getAuthSessionContext();
+    const res = await chrome.storage.local.get(ctx.storageKey);
+    const allHistory = res[ctx.storageKey] || {};
+    return menu ? (allHistory?.[menu] || []) : (allHistory || {});
+  } catch (_) {
+    return menu ? [] : {};
+  }
+}
+
 /**
  * Mengambil seluruh riwayat untuk menu tertentu ("pendaftaran" | "pasien" | "pelayanan")
  * Bridging langsung dengan Cloud R2 ckgbankot atau ENCO Web sesuai gerbang login
@@ -273,11 +390,16 @@ export async function getHistory(menu) {
 
     // Bridging online ke server aktif
     if (mode !== "none" && petugas && petugas !== "Petugas") {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
       try {
         const listUrl = mode === "enco_web"
           ? `${ENCO_WEB_API_BASE}/api/saas/sessions?menu=${encodeURIComponent(menu)}`
           : `${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`;
-        const listOpts = mode === "enco_web" ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+        const listOpts = {
+          ...(mode === "enco_web" ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+          ...(ctrl ? { signal: ctrl.signal } : {})
+        };
         const res = await fetch(listUrl, listOpts);
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
@@ -285,18 +407,37 @@ export async function getHistory(menu) {
           const allHist = localData[storageKey] || { pendaftaran: [], pasien: [], pelayanan: [] };
           const prevList = Array.isArray(allHist[menu]) ? allHist[menu] : [];
           const prevMap = new Map(prevList.map(item => [item.id, item]));
-          allHist[menu] = data.data.map(raw => {
-            const item = normalizeCloudSessionRow(raw);
-            if ((!Array.isArray(item.data) || item.data.length === 0) && prevMap.get(item.id)?.data?.length) {
-              return { ...item, data: prevMap.get(item.id).data };
+          const pendingDeleted = await getPendingDeletedMap(menu);
+
+          const serverIdSet = new Set(data.data.map(r => r?.id).filter(Boolean));
+          for (const pendingId of Object.keys(pendingDeleted)) {
+            if (!serverIdSet.has(pendingId)) {
+              await clearPendingDeleted(menu, pendingId);
             }
-            return item;
-          });
-          await chrome.storage.local.set({ [storageKey]: allHist });
-          return allHist[menu];
+          }
+
+          const nextList = data.data
+            .map(raw => {
+              const item = normalizeCloudSessionRow(raw);
+              if ((!Array.isArray(item.data) || item.data.length === 0) && prevMap.get(item.id)?.data?.length) {
+                return { ...item, data: prevMap.get(item.id).data };
+              }
+              return item;
+            })
+            .filter(item => item && !pendingDeleted[item.id]);
+
+          const prevIds = prevList.map(x => `${x?.id}:${x?.timestamp}:${x?.berhasil}:${x?.gagal}:${x?.pernahInput}:${x?.status}`).join("|");
+          const nextIds = nextList.map(x => `${x?.id}:${x?.timestamp}:${x?.berhasil}:${x?.gagal}:${x?.pernahInput}:${x?.status}`).join("|");
+          if (prevIds !== nextIds || prevList.length !== nextList.length) {
+            allHist[menu] = nextList;
+            await chrome.storage.local.set({ [storageKey]: allHist });
+          }
+          return nextList;
         }
       } catch (netErr) {
         console.warn("[historyService] Bridging cloud gagal, beralih ke cache lokal:", netErr);
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 
@@ -353,7 +494,7 @@ export async function addLogEntry(menu, entryData) {
     notifyChange(menu, allHistory[menu]);
 
     // Sinkronisasikan ke Cloudflare R2
-    scheduleCloudR2Sync(menu, newEntry);
+    scheduleCloudR2Sync(menu, newEntry, await getAuthSessionContext());
 
     return newEntry;
   } catch (err) {
@@ -401,7 +542,7 @@ export async function updateLogEntry(menu, logId, updates) {
     notifyChange(menu, list);
 
     // Sinkronisasi pembaruan ke Cloudflare R2
-    scheduleCloudR2Sync(menu, updated);
+    scheduleCloudR2Sync(menu, updated, await getAuthSessionContext());
 
     return updated;
   } catch (err) {
@@ -424,35 +565,56 @@ export async function updateActiveLog(menu, updates) {
  */
 export async function deleteLogEntry(menu, logId) {
   try {
+    cancelPendingSyncForMenu(menu, logId);
     const storageKey = await getAccountStorageKey();
-    const res = await chrome.storage.local.get(storageKey);
+    const activeKey = `${ACTIVE_LOG_PREFIX}${menu}`;
+    const res = await chrome.storage.local.get([storageKey, PENDING_DELETED_KEY, activeKey]);
     const allHistory = res[storageKey] || {};
-    if (!allHistory[menu]) return false;
+    if (!Array.isArray(allHistory[menu])) {
+      allHistory[menu] = [];
+    }
 
     allHistory[menu] = allHistory[menu].filter(item => item.id !== logId);
-    await chrome.storage.local.set({ [storageKey]: allHistory });
 
-    const activeId = await getActiveLogId(menu);
-    if (activeId === logId || !allHistory[menu].length || activeId === "none") {
-      await setActiveLogId(menu, "none");
+    const pendingAll = res[PENDING_DELETED_KEY] || {};
+    const pendingMenu = { ...(pendingAll[menu] || {}), [logId]: Date.now() };
+    pendingAll[menu] = pendingMenu;
 
-      // Bersihkan antrean lokal agar tidak nyangkut di Laporan Status atau Antrean Bot
-      if (menu === "pendaftaran") {
-        await chrome.storage?.session?.remove(["pendaftaranPatients", "pendaftaranQueue", "pendaftaranRunning"]).catch(() => {});
-        await chrome.storage?.local?.remove(["pendaftaranPatients", "pendaftaranQueue"]).catch(() => {});
-      } else if (menu === "pasien") {
-        await chrome.storage?.session?.remove(["pelayanan-instan-records", "pelayananRunning", "pelayananInstanPendingStatuses"]).catch(() => {});
-        await chrome.storage?.local?.remove(["pelayanan-instan-records"]).catch(() => {});
-      } else if (menu === "pelayanan") {
-        await chrome.storage?.session?.remove(["pelayananExcelPatients", "otomasiRunning"]).catch(() => {});
-        await chrome.storage?.local?.remove(["pelayananExcelPatients"]).catch(() => {});
+    const activeId = res[activeKey];
+    const shouldClearActive = activeId === logId || !allHistory[menu].length || activeId === "none";
+    const localSetPayload = {
+      [storageKey]: allHistory,
+      [PENDING_DELETED_KEY]: pendingAll
+    };
+    if (shouldClearActive) {
+      localSetPayload[activeKey] = "none";
+    }
+
+    await chrome.storage.local.set(localSetPayload);
+
+    if (shouldClearActive) {
+      const sessionStore = chrome.storage?.session;
+      const cleanups = [];
+      if (sessionStore?.set) {
+        cleanups.push(sessionStore.set({ [activeKey]: "none" }).catch(() => {}));
       }
+      if (menu === "pendaftaran") {
+        cleanups.push(sessionStore?.remove(["pendaftaranPatients", "pendaftaranQueue", "pendaftaranRunning"]).catch(() => {}));
+        cleanups.push(chrome.storage?.local?.remove(["pendaftaranPatients", "pendaftaranQueue"]).catch(() => {}));
+      } else if (menu === "pasien") {
+        cleanups.push(sessionStore?.remove(["pelayanan-instan-records", "pelayananRunning", "pelayananInstanPendingStatuses"]).catch(() => {}));
+        cleanups.push(chrome.storage?.local?.remove(["pelayanan-instan-records"]).catch(() => {}));
+      } else if (menu === "pelayanan") {
+        cleanups.push(sessionStore?.remove(["pelayananExcelPatients", "otomasiRunning"]).catch(() => {}));
+        cleanups.push(chrome.storage?.local?.remove(["pelayananExcelPatients"]).catch(() => {}));
+      }
+      await Promise.all(cleanups);
     }
 
     notifyChange(menu, allHistory[menu]);
 
-    // Hapus juga dari Cloud R2 & Database D1
-    await syncSessionDeleteToCloud(menu, logId);
+    // Hapus juga dari Cloud R2 & Database D1 secara background agar UI langsung terupdate
+    void syncSessionDeleteToCloud(menu, logId);
 
     return true;
   } catch (err) {
@@ -466,26 +628,50 @@ export async function deleteLogEntry(menu, logId) {
  */
 export async function clearHistory(menu) {
   try {
+    cancelPendingSyncForMenu(menu);
     const storageKey = await getAccountStorageKey();
-    const res = await chrome.storage.local.get(storageKey);
+    const activeKey = `${ACTIVE_LOG_PREFIX}${menu}`;
+    const res = await chrome.storage.local.get([storageKey, PENDING_DELETED_KEY]);
     const allHistory = res[storageKey] || {};
-    allHistory[menu] = [];
-    await chrome.storage.local.set({ [storageKey]: allHistory });
-    await setActiveLogId(menu, "none");
+    const existingIds = Array.isArray(allHistory[menu]) ? allHistory[menu].map(item => item?.id).filter(Boolean) : [];
 
-    // Bersihkan juga seluruh antrean lokal
-    if (menu === "pendaftaran") {
-      await chrome.storage?.session?.remove(["pendaftaranPatients", "pendaftaranQueue", "pendaftaranRunning"]).catch(() => {});
-      await chrome.storage?.local?.remove(["pendaftaranPatients", "pendaftaranQueue"]).catch(() => {});
-    } else if (menu === "pasien") {
-      await chrome.storage?.session?.remove(["pelayanan-instan-records", "pelayananRunning", "pelayananInstanPendingStatuses"]).catch(() => {});
-      await chrome.storage?.local?.remove(["pelayanan-instan-records"]).catch(() => {});
-    } else if (menu === "pelayanan") {
-      await chrome.storage?.session?.remove(["pelayananExcelPatients", "otomasiRunning"]).catch(() => {});
-      await chrome.storage?.local?.remove(["pelayananExcelPatients"]).catch(() => {});
+    const pendingAll = res[PENDING_DELETED_KEY] || {};
+    const pendingMenu = { ...(pendingAll[menu] || {}) };
+    const now = Date.now();
+    for (const id of existingIds) {
+      pendingMenu[id] = now;
     }
+    pendingAll[menu] = pendingMenu;
+    allHistory[menu] = [];
+
+    await chrome.storage.local.set({
+      [storageKey]: allHistory,
+      [PENDING_DELETED_KEY]: pendingAll,
+      [activeKey]: "none"
+    });
+
+    const sessionStore = chrome.storage?.session;
+    const cleanups = [];
+    if (sessionStore?.set) {
+      cleanups.push(sessionStore.set({ [activeKey]: "none" }).catch(() => {}));
+    }
+    if (menu === "pendaftaran") {
+      cleanups.push(sessionStore?.remove(["pendaftaranPatients", "pendaftaranQueue", "pendaftaranRunning"]).catch(() => {}));
+      cleanups.push(chrome.storage?.local?.remove(["pendaftaranPatients", "pendaftaranQueue"]).catch(() => {}));
+    } else if (menu === "pasien") {
+      cleanups.push(sessionStore?.remove(["pelayanan-instan-records", "pelayananRunning", "pelayananInstanPendingStatuses"]).catch(() => {}));
+      cleanups.push(chrome.storage?.local?.remove(["pelayanan-instan-records"]).catch(() => {}));
+    } else if (menu === "pelayanan") {
+      cleanups.push(sessionStore?.remove(["pelayananExcelPatients", "otomasiRunning"]).catch(() => {}));
+      cleanups.push(chrome.storage?.local?.remove(["pelayananExcelPatients"]).catch(() => {}));
+    }
+    await Promise.all(cleanups);
 
     notifyChange(menu, []);
+
+    if (existingIds.length) {
+      void Promise.allSettled(existingIds.map(id => syncSessionDeleteToCloud(menu, id)));
+    }
     return true;
   } catch (err) {
     console.error("[historyService] Gagal mengosongkan riwayat:", err);

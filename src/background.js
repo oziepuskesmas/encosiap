@@ -25,7 +25,23 @@ try {
 import { Automation as e } from "./automation.js";
 import { PendaftaranAutomation as t } from "./pendaftaranAutomation.js";
 import { getCkgUser, runPendaftaranApi } from "./pendaftaranApi.js";
-import { runPelayananApi, fetchPendingPatientsApi, fetchAsikSchoolsApi, fetchAsikClassesApi } from "./pelayananApi.js";
+import { directRequest, getApiMode, tryDirect } from "./services/apiClient.js";
+import {
+  setBackendKeepAlive,
+  readSsiCookies,
+  ensureAsikHeaderRules,
+  setSilentTabQueueActive
+} from "./services/ssiCryptoClient.js";
+import {
+  runPelayananApi,
+  fetchPendingPatientsApi,
+  fetchAsikSchoolsApi,
+  fetchAsikClassesApi,
+  DETAIL_SCREENING_URL,
+  postSsiWithRetry,
+  resolveRegId,
+  collectFormsFromDetail
+} from "./pelayananApi.js";
 import { runTatalaksanaPatientApi } from "./services/tatalaksanaApi.js";
 import { getLocalTodayIso, createAutoDateResolver } from "./services/dateUtils.js";
 import { runFlow as a } from "./pelayananInstanAutomation.js";
@@ -90,6 +106,7 @@ import {
   updateUserCkgDetails as k
 } from "./supabase.js";
 import { updateActiveLog } from "./services/historyService.js";
+import { silentAsikLogin } from "./services/asikLoginService.js";
 import {
   pingCkgSession,
   setupHeartbeatAlarm,
@@ -99,7 +116,9 @@ import {
 
 m().catch(() => {});
 setupHeartbeatAlarm().catch(() => {});
+ensureAsikHeaderRules().catch(() => {});
 let N = null, w = null;
+let androidPelayananAbortCtrl = null;
 const S = {}, y = {};
 let P = 0, I = false;
 
@@ -108,8 +127,69 @@ async function T() {
 }
 
 let isPendaftaranProcessing = false;
+let backendKeepAliveOn = false;
 
-// ── Pendaftaran Queue Runner ────────────────────────────────────────────────
+function hasAnyBackendQueueRunning() {
+  return Boolean(
+    isPendaftaranProcessing ||
+    Object.keys(S).length > 0 ||
+    activePelayananWorkers > 0 ||
+    Object.keys(y).length > 0 ||
+    asikLiveRunning ||
+    daftarLayaniRunning ||
+    tatalaksanaRunning
+  );
+}
+
+function syncBackendKeepAlive() {
+  const shouldRun = hasAnyBackendQueueRunning();
+  setSilentTabQueueActive(shouldRun);
+  if (shouldRun === backendKeepAliveOn) return;
+  backendKeepAliveOn = shouldRun;
+  setBackendKeepAlive(shouldRun).catch(() => {});
+}
+
+function createBackendPendaftaranRunner({ patient, patientIndex, category, onStatus }) {
+  const abortCtrl = new AbortController();
+  return {
+    stop() {
+      try { abortCtrl.abort(); } catch (_) {}
+    },
+    async run() {
+      if (abortCtrl.signal.aborted) {
+        await onStatus("stopped");
+        return;
+      }
+      const ckgUser = await getCkgUser(-1);
+      if (abortCtrl.signal.aborted) {
+        await onStatus("stopped");
+        return;
+      }
+      const cat = String(category || patient?.category || "UMUM").toUpperCase();
+      const rowPayload = {
+        ...patient,
+        category: cat,
+        is_school: cat === "SEKOLAH" || patient?.is_school === true
+      };
+      const outcome = await runPendaftaranApi(-1, ckgUser, rowPayload, { dryRun: false });
+      if (abortCtrl.signal.aborted) {
+        await onStatus("stopped");
+        return;
+      }
+      if (outcome.status === "done") {
+        await onStatus("done", outcome.ticketNumber || null, null, { regId: outcome.regId || null });
+      } else if (outcome.status === "already-screened") {
+        await onStatus("already-screened", null, outcome.message || "Individu sudah menerima layanan");
+      } else if (outcome.status === "invalid-nik") {
+        await onStatus("invalid-nik", null, outcome.message || "Data NIK tidak valid");
+      } else {
+        await onStatus("error", null, outcome.message || "Gagal registrasi pasien di web ASIK");
+      }
+    }
+  };
+}
+
+// ── Pendaftaran Queue Runner (Full Backend API, tanpa tab) ──────────────────
 async function _() {
   if (isPendaftaranProcessing) return;
 
@@ -117,10 +197,12 @@ async function _() {
   if (!a?.patients?.length) {
     isPendaftaranProcessing = false;
     await chrome.storage.session.set({ pendaftaranRunning: false });
+    syncBackendKeepAlive();
     return void chrome.runtime.sendMessage({ type: "PENDAFTARAN_QUEUE_DONE" }).catch(() => {});
   }
 
   isPendaftaranProcessing = true;
+  syncBackendKeepAlive();
   await chrome.storage.session.set({ pendaftaranRunning: true });
 
   const { tabId: n, patients: o, delayMultiplier: r, skipKonfirmasiHadir: skipHadir } = a;
@@ -220,11 +302,23 @@ async function _() {
       pendaftaranRunning: remaining.length > 0
     });
     isPendaftaranProcessing = false;
+    if (remaining.length > 0) {
+      const waitMs = Math.max(300, Math.round(700 * (Number(q?.delayMultiplier ?? r) || 1)));
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+    } else {
+      syncBackendKeepAlive();
+    }
     _().catch(e => console.error("[Pendaftaran BG] runNextInQueue error:", e));
   };
 
-  const g = new t({ tabId: n, patient: s, patientIndex: c, delayMultiplier: r, category: s.category ?? "UMUM", onStatus: d, skipKonfirmasiHadir: skipHadir });
+  const g = createBackendPendaftaranRunner({
+    patient: s,
+    patientIndex: c,
+    category: s.category ?? "UMUM",
+    onStatus: d
+  });
   S[c] = g;
+  syncBackendKeepAlive();
   g.run().catch(async e => {
     console.error("[Pendaftaran BG] queue error:", e);
     await d("error", null, e?.message || "Terjadi kesalahan");
@@ -305,6 +399,7 @@ async function dispatchPelayananQueue() {
 
     if ((!queue || !queue.length) && activePelayananWorkers === 0) {
       await chrome.storage.session.set({ pelayananRunning: false, pelayananPaused: false });
+      syncBackendKeepAlive();
       chrome.runtime.sendMessage({ type: "PELAYANAN_QUEUE_DONE" }).catch(() => {});
       return;
     }
@@ -325,6 +420,7 @@ async function dispatchPelayananQueue() {
       });
 
       activePelayananWorkers++;
+      syncBackendKeepAlive();
 
       (async (curJob) => {
         chrome.runtime.sendMessage({
@@ -350,6 +446,7 @@ async function dispatchPelayananQueue() {
           console.error(`[dispatchPelayananQueue] Job failed for NIK ${curJob.nik}:`, err);
         } finally {
           activePelayananWorkers = Math.max(0, activePelayananWorkers - 1);
+          syncBackendKeepAlive();
           await new Promise(r => setTimeout(r, 600));
           dispatchPelayananQueue().catch(err => {
             console.error("[dispatchPelayananQueue] Error on worker finish dispatch:", err);
@@ -413,7 +510,7 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
     let resolvedNik = patient.nik || "";
     let lastApiError = "";
 
-    // Jalur Utama: 100% API (tanpa DOM/klik browser)
+    // Jalur Utama: 100% API Backend (tanpa DOM/klik browser)
     try {
       const ckgUser = await getCkgUser(tabId);
       console.log(`[asikLive] Menjalankan Pelayanan API untuk ${patient.nama} (tiket: ${patient.nomorTiket}, regId: ${patient.reg_id || "-"})`);
@@ -427,6 +524,7 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
         fillNakesSkrining: cr?.fillNakesSkrining === true,
         fieldRules: apiRules,
         interFormDelayMs,
+        signal: asikLiveAbortCtrl?.signal,
         onProgress: (idx, total, title) => {
           const pct = total > 0 ? Math.round(((idx + 1) / total) * 100) : 0;
           chrome.runtime.sendMessage({
@@ -441,6 +539,18 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
           }).catch(() => {});
         }
       });
+      if (apiRes?.status === "aborted" || asikLiveAbortCtrl?.signal?.aborted) {
+        await updatePelayananInstanRecord(pIdentifier, rec => {
+          rec._status = "idle";
+        });
+        chrome.runtime.sendMessage({
+          type: "PELAYANAN_INSTAN_STATUS",
+          nik: pIdentifier,
+          automationStatus: "idle",
+          text: "Dihentikan"
+        }).catch(() => {});
+        return;
+      }
       if (apiRes?.status === "done") {
         isSuccess = true;
         usedApi = true;
@@ -454,9 +564,9 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
       console.warn(`[asikLive] Pelayanan API gagal:`, lastApiError);
     }
 
-    // Jika paralel (>1), jangan sentuh DOM agar tab tidak tabrakan
+    // Full backend: tidak pernah membuka/menyentuh DOM tab.
     if (!isSuccess && !allowDomFallback) {
-      throw new Error(lastApiError || "Pelayanan API gagal (mode paralel tanpa DOM)");
+      throw new Error(lastApiError || "Pelayanan API gagal");
     }
 
     // Jalur Fallback DOM hanya jika concurrent === 1
@@ -593,38 +703,11 @@ async function processSingleAsikLiveJob(tabId, curJob, { allowDomFallback = true
 async function dispatchAsikLiveQueue() {
   if (!asikLiveRunning || isDispatchingAsikLive) return;
   isDispatchingAsikLive = true;
+  syncBackendKeepAlive();
 
   try {
-    const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-    let asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan"));
-    if (!asikTab && tabs.length > 0) asikTab = tabs[0];
-
-    if (!asikTab) {
-      chrome.runtime.sendMessage({
-        type: "PELAYANAN_INSTAN_STATUS",
-        text: "Tab web ASIK ckg-pelayanan tidak ditemukan!"
-      }).catch(() => {});
-      asikLiveRunning = false;
-      await chrome.storage.session.set({ pelayananRunning: false, asikLiveRunning: false });
-      return;
-    }
-
-    if (asikTab.url && !asikTab.url.includes("ckg-pelayanan")) {
-      await chrome.tabs.update(asikTab.id, { url: "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan" });
-      await new Promise(resolve => {
-        const listener = (tid, changeInfo) => {
-          if (tid === asikTab.id && changeInfo.status === "complete") {
-            chrome.tabs.onUpdated.removeListener(listener);
-            resolve();
-          }
-        };
-        chrome.tabs.onUpdated.addListener(listener);
-        setTimeout(() => { chrome.tabs.onUpdated.removeListener(listener); resolve(); }, 12000);
-      });
-      await new Promise(r => setTimeout(r, 1500));
-    }
-
-    const tabId = asikTab.id;
+    // Full backend: tidak membuka atau menavigasi tab web ASIK.
+    const tabId = -1;
     const {
       pelayananConcurrentLimit: rawLimit = 1,
       pelayananPaused = false
@@ -636,7 +719,7 @@ async function dispatchAsikLiveQueue() {
     }
 
     const maxConcurrent = Math.max(1, Math.min(5, Number(rawLimit) || 1));
-    const allowDomFallback = maxConcurrent === 1;
+    const allowDomFallback = false;
     const interFormDelayMs = maxConcurrent > 1 ? 650 : 400;
 
     if (asikLiveQueue.length === 0 && activeAsikWorkers === 0) {
@@ -646,6 +729,7 @@ async function dispatchAsikLiveQueue() {
         pelayananPaused: false,
         asikLiveRunning: false
       });
+      syncBackendKeepAlive();
       chrome.runtime.sendMessage({ type: "PELAYANAN_QUEUE_DONE" }).catch(() => {});
       return;
     }
@@ -668,6 +752,7 @@ async function dispatchAsikLiveQueue() {
               pelayananPaused: false,
               asikLiveRunning: false
             });
+            syncBackendKeepAlive();
             chrome.runtime.sendMessage({ type: "PELAYANAN_QUEUE_DONE" }).catch(() => {});
           } else if (asikLiveRunning) {
             dispatchAsikLiveQueue().catch(e => console.error("[dispatchAsikLiveQueue] next error:", e));
@@ -708,35 +793,29 @@ function persistTatalaksanaPatientState(pIndex, patch) {
 
 async function dispatchTatalaksanaQueue(options = {}) {
   if (!tatalaksanaRunning) return;
+  syncBackendKeepAlive();
 
-  const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-  const asikTab = tabs.find(t => t.url && t.url.includes("ckg-")) || tabs[0];
-  if (!asikTab) {
-    chrome.runtime.sendMessage({
-      type: "TATALAKSANA_PROGRESS",
-      isFinished: true,
-      error: "Tab SehatIndonesiaKu Kemkes tidak ditemukan. Silakan buka & login di tab Kemkes terlebih dahulu."
-    }).catch(() => {});
-    tatalaksanaRunning = false;
-    await chrome.storage.session.set({ tatalaksanaRunning: false });
-    return;
-  }
-
-  const tabId = asikTab.id;
+  // Full backend: tatalaksana berjalan 100% via API tanpa membuka tab ASIK.
+  const tabId = -1;
   tatalaksanaAbortCtrl = new AbortController();
 
   let ckgUser = null;
   try {
     ckgUser = await getCkgUser(tabId);
   } catch (err) {
-    console.error("[tatalaksana] Gagal getCkgUser:", err);
+    await new Promise(r => setTimeout(r, 1500));
+    ckgUser = await getCkgUser(tabId).catch(() => null);
+  }
+  if (!ckgUser) {
+    console.error("[tatalaksana] Gagal getCkgUser");
     chrome.runtime.sendMessage({
       type: "TATALAKSANA_PROGRESS",
       isFinished: true,
-      error: "Gagal membaca sesi login ASIK (" + err.message + "). Pastikan sudah login di web Kemkes."
+      error: "Gagal membaca sesi login ASIK. Pastikan sudah login di ekstensi lalu coba lagi."
     }).catch(() => {});
     tatalaksanaRunning = false;
     await chrome.storage.session.set({ tatalaksanaRunning: false });
+    syncBackendKeepAlive();
     return;
   }
 
@@ -900,6 +979,7 @@ async function dispatchTatalaksanaQueue(options = {}) {
   const wasStopped = !tatalaksanaRunning || !!tatalaksanaAbortCtrl?.signal?.aborted;
   tatalaksanaRunning = false;
   await chrome.storage.session.set({ tatalaksanaRunning: false });
+  syncBackendKeepAlive();
   chrome.runtime.sendMessage({
     type: "TATALAKSANA_PROGRESS",
     isFinished: true,
@@ -957,68 +1037,133 @@ function persistDaftarLayaniPatientState(pIndex, patch) {
   return Promise.resolve();
 }
 
+function waitTabComplete(tabId, timeout = 15000) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    const listener = (tid, info) => {
+      if (tid === tabId && info.status === "complete") finish();
+    };
+    const timer = setTimeout(finish, timeout);
+    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.get(tabId).then(t => {
+      if (t?.status === "complete") finish();
+    }).catch(finish);
+  });
+}
+
+/**
+ * Tutup pemberitahuan privasi ASIK bila muncul (menutupi tabel pelayanan).
+ * Best-effort: gulir ke bawah lalu klik tombol setuju.
+ */
+async function dismissAsikConsent(tabId) {
+  if (typeof tabId !== "number" || tabId < 0) return false;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: async () => {
+        const norm = v => String(v || "").trim().toLowerCase();
+        const labels = new Set(["setuju", "setujui", "saya setuju", "lanjutkan", "lanjut", "mengerti", "ok", "tutup", "close"]);
+        const visible = el => !!el && el.offsetParent !== null;
+        const boxes = [...document.querySelectorAll("div, section, dialog")]
+          .filter(el => visible(el) && /pemberitahuan privasi/i.test(el.textContent || ""))
+          .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
+        const box = boxes[0];
+        if (!box) return false;
+        const scroller = [...box.querySelectorAll("*")].find(el => el.scrollHeight > el.clientHeight + 20);
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+        await new Promise(r => setTimeout(r, 250));
+        const btn = [...box.querySelectorAll("button, a, [role=button]")]
+          .filter(el => visible(el) && !el.disabled && labels.has(norm(el.textContent)))
+          .pop();
+        if (!btn) return false;
+        btn.click();
+        await new Promise(r => setTimeout(r, 300));
+        return true;
+      }
+    });
+    return res?.result === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Tab ASIK yang sudah ada (tanpa membuat baru). `id: -1` bila tidak ada,
+ * supaya alur API murni tetap jalan tanpa tab.
+ */
+async function findAsikTab(preferUrl = "ckg-pelayanan") {
+  const tabs = await chrome.tabs
+    .query({ url: "*://sehatindonesiaku.kemkes.go.id/*" })
+    .catch(() => []);
+  const usable = (tabs || []).filter(t => typeof t?.id === "number" && t.id >= 0);
+  const pick = usable.find(t => t.url && t.url.includes(preferUrl)) || usable[0] || null;
+  return pick ? { id: pick.id, url: pick.url || "", status: pick.status } : { id: -1, url: "", status: null };
+}
+
+/**
+ * Tab ASIK yang siap dipakai otomasi. Dibuat otomatis bila belum ada,
+ * supaya login tanpa tab tidak memutus alur otomasi.
+ */
+async function ensureAsikWorkTab(preferredUrl) {
+  const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" }).catch(() => []);
+  const usable = (tabs || []).filter(t => typeof t?.id === "number" && t.id >= 0);
+  if (usable.length) {
+    const preferred = usable.find(t => t.url && t.url.includes("ckg-pelayanan")) || usable[0];
+    if (preferred.status !== "complete") await waitTabComplete(preferred.id);
+    return await chrome.tabs.get(preferred.id).catch(() => preferred);
+  }
+
+  const url = preferredUrl || "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan";
+  const created = await chrome.tabs.create({ url, active: false });
+  await waitTabComplete(created.id);
+  await new Promise(r => setTimeout(r, 1500));
+  return await chrome.tabs.get(created.id).catch(() => null);
+}
+
 async function dispatchDaftarLayaniQueue(options = {}) {
   if (!daftarLayaniRunning) return;
+  syncBackendKeepAlive();
 
-  const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-  let asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
-
-  if (!asikTab) {
-    const formTabs = await chrome.tabs.query({ url: "*://form.kemkes.go.id/*" });
-    if (formTabs.length > 0) {
-      const targetReturn = options.category === "SEKOLAH"
-        ? "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan-sekolah"
-        : "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan";
-      await chrome.tabs.update(formTabs[0].id, { url: targetReturn });
-      await new Promise(resolve => {
-        const listener = (tid, info) => {
-          if (tid === formTabs[0].id && info.status === "complete") {
-            chrome.tabs.onUpdated.removeListener(listener);
-            resolve();
-          }
-        };
-        chrome.tabs.onUpdated.addListener(listener);
-        setTimeout(() => { chrome.tabs.onUpdated.removeListener(listener); resolve(); }, 12000);
-      });
-      await new Promise(r => setTimeout(r, 1200));
-      asikTab = await chrome.tabs.get(formTabs[0].id).catch(() => null);
-    }
-  }
-
-  if (!asikTab) {
-    chrome.runtime.sendMessage({
-      type: "DAFTAR_LAYANI_PROGRESS",
-      index: 0,
-      stage: "daftar",
-      status: "error",
-      message: "Tab web ASIK tidak ditemukan! Buka web ASIK terlebih dahulu.",
-      isFinished: true
-    }).catch(() => {});
-    daftarLayaniRunning = false;
-    await chrome.storage.session.set({ daftarLayaniRunning: false });
-    return;
-  }
-
-  const tabId = asikTab.id;
+  // Full backend: pendaftaran + pelayanan berjalan 100% via API tanpa membuka tab ASIK.
+  const tabId = -1;
   daftarLayaniAbortCtrl = new AbortController();
 
   let ckgUser = null;
   try {
     ckgUser = await getCkgUser(tabId);
   } catch (err) {
-    console.error("[daftarLayani] Gagal getCkgUser:", err);
+    await new Promise(r => setTimeout(r, 1500));
+    ckgUser = await getCkgUser(tabId).catch(() => null);
+  }
+
+  if (!ckgUser) {
+    console.error("[daftarLayani] Gagal getCkgUser");
     chrome.runtime.sendMessage({
       type: "DAFTAR_LAYANI_PROGRESS",
       index: 0,
       stage: "daftar",
       status: "error",
-      message: "Gagal membaca sesi web ASIK: " + err.message,
+      message: "Gagal membaca sesi ASIK. Pastikan sudah login ASIK di ekstensi lalu coba lagi.",
       isFinished: true
     }).catch(() => {});
     daftarLayaniRunning = false;
     await chrome.storage.session.set({ daftarLayaniRunning: false });
+    syncBackendKeepAlive();
     return;
   }
+
+  // Catat status jalur langsung sekali agar jelas backend aktif tanpa tab.
+  tryDirect("/api/user-management/me").then(res => {
+    console.log(`[daftarLayani] full backend: ${res ? `HTTP ${res.status}` : "gagal"}`);
+  }).catch(() => {});
 
   const isSchool = options.category === "SEKOLAH";
   const categoryLabel = isSchool ? "SEKOLAH" : "UMUM";
@@ -1052,10 +1197,11 @@ async function dispatchDaftarLayaniQueue(options = {}) {
   });
 
   const maxConcurrent = Math.max(1, Math.min(5, Number(options.concurrentLimit) || 1));
-  const allowDomFallback = maxConcurrent === 1;
+  const allowDomFallback = false;
   const interFormDelayMs = maxConcurrent > 1 ? 650 : 400;
 
   const processOneDaftarLayaniJob = async (curJob) => {
+    const tabId = -1;
     const pIndex = curJob.index ?? 0;
     const activeScreeningDate = resolveScreeningDate();
     const patient = { ...curJob, screening_date: activeScreeningDate };
@@ -1078,7 +1224,18 @@ async function dispatchDaftarLayaniQueue(options = {}) {
       if (!dryRun && ticketNumber) {
         console.log(`[daftarLayani] Pasien ${patient.nama} sudah punya tiket (${ticketNumber}), langsung lanjut pelayanan.`);
       } else {
-        const regRes = await runPendaftaranApi(tabId, ckgUser, patient, { dryRun });
+        const regRes = await runPendaftaranApi(tabId, ckgUser, patient, {
+          dryRun,
+          onStage: stageMsg => {
+            chrome.runtime.sendMessage({
+              type: "DAFTAR_LAYANI_PROGRESS",
+              index: pIndex,
+              stage: "pendaftaran",
+              status: "in-progress",
+              message: stageMsg
+            }).catch(() => {});
+          }
+        });
         console.log(`[daftarLayani] Hasil pendaftaran:`, regRes);
 
         if (regRes.status === "valid-dry-run") {
@@ -1188,13 +1345,16 @@ async function dispatchDaftarLayaniQueue(options = {}) {
         index: pIndex,
         stage: "pendaftaran",
         status: "error",
-        message: isSessionDead ? "Sesi ASIK kedaluwarsa (401). Silakan login ulang di web ASIK." : regErr.message
+        message: isSessionDead
+          ? "Sesi ASIK kedaluwarsa (401). Silakan login ulang di ekstensi."
+          : (regErr?.message || "Gagal pendaftaran di server ASIK")
       }).catch(() => {});
 
       if (isSessionDead) {
         console.warn("[daftarLayani] Sesi ASIK terdeteksi 401 Unauthorized, menghentikan antrean.");
         daftarLayaniRunning = false;
         await chrome.storage.session.set({ daftarLayaniRunning: false });
+        syncBackendKeepAlive();
         if (syncEnabled && stats.total > 0) {
           await flushPendingPatientSync().catch(() => {});
           await syncLogToCkgbankot({
@@ -1212,7 +1372,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
           index: pIndex,
           stage: "pendaftaran",
           status: "error",
-          message: "Sesi ASIK kedaluwarsa (401). Silakan login ulang di web ASIK lalu klik Mulai Proses lagi.",
+          message: "Sesi ASIK kedaluwarsa (401). Silakan login ulang ASIK di ekstensi lalu klik Mulai Proses lagi.",
           isFinished: true
         }).catch(() => {});
         return;
@@ -1273,7 +1433,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
       let patientData = apiPatientData;
       let lastApiError = "";
 
-      // Jalur Utama: 100% API (tanpa DOM/klik browser)
+      // Jalur Utama: 100% API Backend (tanpa DOM/klik browser)
       if (!options.forceDomPelayanan) {
         try {
           console.log(`[daftarLayani] Menjalankan Pelayanan API untuk ${patient.nama} (regId: ${regId || "-"}, tiket: ${ticketNumber || "-"})`);
@@ -1287,6 +1447,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
             fillNakesSkrining: crApi?.fillNakesSkrining === true,
             fieldRules: apiRules,
             interFormDelayMs,
+            signal: daftarLayaniAbortCtrl?.signal,
             onProgress: (idx, total, title) => {
               const pct = total > 0 ? Math.round(((idx + 1) / total) * 100) : 0;
               chrome.runtime.sendMessage({
@@ -1303,6 +1464,9 @@ async function dispatchDaftarLayaniQueue(options = {}) {
               }).catch(() => {});
             }
           });
+          if (apiRes?.status === "aborted" || daftarLayaniAbortCtrl?.signal?.aborted) {
+            return;
+          }
           if (apiRes?.status === "done") {
             isSuccess = true;
             console.log(`[daftarLayani] Pelayanan API selesai (${apiRes.submittedCount} form): ${patient.nama}`);
@@ -1317,114 +1481,8 @@ async function dispatchDaftarLayaniQueue(options = {}) {
         }
       }
 
-      if (!isSuccess && !allowDomFallback) {
-        throw new Error(lastApiError || "Pelayanan API gagal (mode paralel tanpa DOM)");
-      }
-
-      // Jalur Fallback DOM jika API gagal / partial (hanya saat paralel === 1)
       if (!isSuccess) {
-        usedDomFallback = true;
-        // 1. Pastikan tab berada di halaman ckg-pelayanan yang sesuai
-        const currentTab = await chrome.tabs.get(tabId).catch(() => null);
-        const isCorrectUrl = currentTab?.url && currentTab.url.includes(isSchool ? "ckg-pelayanan-sekolah" : "ckg-pelayanan");
-        if (!isCorrectUrl) {
-          await chrome.tabs.update(tabId, { url: targetPelayananUrl });
-          await new Promise(resolve => {
-            const listener = (tid, changeInfo) => {
-              if (tid === tabId && changeInfo.status === "complete") {
-                chrome.tabs.onUpdated.removeListener(listener);
-                resolve();
-              }
-            };
-            chrome.tabs.onUpdated.addListener(listener);
-            setTimeout(() => { chrome.tabs.onUpdated.removeListener(listener); resolve(); }, 12000);
-          });
-          await new Promise(r => setTimeout(r, 1500));
-        }
-
-        // 2. Buka baris pasien di tabel pelayanan ASIK
-        const patientMatch = {
-          ...patient,
-          nomorTiket: ticketNumber || patient.nomorTiket,
-          nik: patient.nik
-        };
-        console.log(`[daftarLayani] Mencari dan membuka pasien di tabel pelayanan:`, patientMatch.nama, patientMatch.nomorTiket);
-        await openPatientInTable(tabId, patientMatch);
-
-        // 3. Konfirmasi modal tanggal jika muncul
-        await confirmMulaiPemeriksaanIfPresent(tabId, activeScreeningDate);
-
-        // 4. Ekstrak detail pasien dan gabungkan seluruh nilai klinis dari Excel (termasuk alias kolom Laporan CKG)
-        const pDetail = await extractDetailPatientState(tabId).catch(() => null);
-        patientData = {
-          ...apiPatientData,
-          nik: pDetail?.nik || patient.nik || ticketNumber,
-          nomorTiket: pDetail?.nomorTiket || ticketNumber,
-          tanggal_lahir: patient.tanggal_lahir || patient.tanggallahir || pDetail?.tanggalLahir || "",
-          kategori: pDetail?.kategori || (isSchool ? "anak" : "dewasa"),
-          jenisKelamin: pDetail?.jenisKelamin || fallbackGender,
-          jenis_kelamin: pDetail?.jenisKelamin || fallbackGender,
-          attendDate: pDetail?.attendDate || activeScreeningDate
-        };
-
-        // 5. Uncheck layanan tambahan & generate rules skrining dari data Excel
-        const bRules = await r(patientData);
-        await n(tabId, bRules).catch(err => console.error("[daftarLayani] Uncheck pass 1/2 error:", err));
-        await n(tabId, bRules).catch(err => console.error("[daftarLayani] Uncheck pass 2/2 error:", err));
-
-        const { ckg_ranges: nr, ckg_config: cr } = await chrome.storage.local.get(["ckg_ranges", "ckg_config"]);
-        const sRanges = nr ?? {};
-        const iDelay = Math.round(1e3 * (cr?.delay ?? 1.2));
-        const lRules = await o(patientData, sRanges);
-
-        // 6. Jalankan Automation pengisian kuesioner
-        const uAuto = new e({
-          tabId,
-          statusMenikah: patientData.status_pernikahan,
-          delay: iDelay,
-          testMode: cr?.testMode ?? false,
-          fillNakesSkrining: cr?.fillNakesSkrining === true,
-          fieldRules: lRules,
-          items: null,
-          attendDate: patientData.attendDate,
-          patientData,
-          onProgress: (idx, status, title) => {
-            chrome.runtime.sendMessage({
-              type: "DAFTAR_LAYANI_PROGRESS",
-              index: pIndex,
-              stage: "pelayanan",
-              status: "in-progress",
-              ticketNumber: ticketNumber,
-              message: `Mengisi [${idx + 1}] ${title || ""}`
-            }).catch(() => {});
-          },
-          onDone: () => {
-            console.log(`[daftarLayani] Selesai isi kuesioner: ${patient.nama}`);
-          }
-        });
-
-        await uAuto.run();
-        if (!uAuto._stopped && !uAuto.pelayananFinished) {
-          await uAuto.run();
-        }
-        if (!uAuto._stopped && !uAuto.pelayananFinished) {
-          console.log(`[daftarLayani] Menyelesaikan layanan...`);
-          const finRes = await uAuto.finishPelayanan().catch(e => ({ success: false, error: e.message }));
-          if (finRes?.success) uAuto.pelayananFinished = true;
-        }
-
-        if (uAuto.pelayananFinished) {
-          isSuccess = true;
-        } else {
-          const verifyRes = await uAuto.verifyAllDone().catch(() => null);
-          if (verifyRes?.allDone && (!uAuto.failedItems || uAuto.failedItems.length === 0)) {
-            isSuccess = true;
-          }
-        }
-
-        if (!isSuccess) {
-          throw new Error("Layanan belum terselesaikan penuh di web ASIK");
-        }
+        throw new Error(lastApiError || "Pelayanan API gagal");
       }
 
       // Selesai dengan sukses!
@@ -1544,6 +1602,7 @@ async function dispatchDaftarLayaniQueue(options = {}) {
 
   daftarLayaniRunning = false;
   await chrome.storage.session.set({ daftarLayaniRunning: false });
+  syncBackendKeepAlive();
   chrome.runtime.sendMessage({
     type: "DAFTAR_LAYANI_PROGRESS",
     isFinished: true,
@@ -1562,7 +1621,15 @@ chrome.alarms.onAlarm.addListener(async e => {
       chrome.runtime.sendMessage({ type: "DEVICE_CONFLICT" }).catch(() => {});
     }
   } else if (CKG_HEARTBEAT_ALARM === e.name) {
-    await pingCkgSession().catch(err => console.error("[background] Heartbeat ping error:", err));
+    const status = await pingCkgSession().catch(err => console.error("[background] Heartbeat ping error:", err));
+    if (status && (status.state === "expired" || status.state === "login_page")) {
+      await silentAsikLogin()
+        .then(res => {
+          if (res?.ok) console.log("[background] Auto-login ASIK berhasil.");
+          else if (!res?.skipped) console.warn("[background] Auto-login ASIK gagal:", res?.error || res);
+        })
+        .catch(err => console.warn("[background] Auto-login ASIK error:", err));
+    }
   }
 });
 
@@ -1593,6 +1660,10 @@ async function D(s) {
         return { ok: false, error: "DEVICE_CONFLICT" };
       }
       if (N) N.stop();
+      if (androidPelayananAbortCtrl) {
+        try { androidPelayananAbortCtrl.abort(); } catch (_) {}
+        androidPelayananAbortCtrl = null;
+      }
       const { tabId: t, statusMenikah: a, items: o, delay: r, testMode: c, fillNakesSkrining: fNakes, fieldRules: rawRules, fieldValues: u = {}, patientData: m } = s;
       let effectiveFillNakesSkrining = typeof fNakes === "boolean" ? fNakes : undefined;
       if (effectiveFillNakesSkrining === undefined) {
@@ -1623,6 +1694,93 @@ async function D(s) {
       const hObj = { patientData: m, progress: AProg, stopped: false };
       w = hObj;
       await chrome.storage.session.set({ otomasiRunning: true }).catch(() => {});
+
+      // Android APK / tanpa tab browser aktif -> jalankan Pelayanan 100% Pure API
+      if (typeof t !== "number" || t < 0) {
+        const ctrl = new AbortController();
+        androidPelayananAbortCtrl = ctrl;
+        (async () => {
+          let lastActiveIdx = -1;
+          const normTitle = str => String(str || "").toLowerCase().replace(/\s+/g, " ").trim();
+          const markStepDone = async (idx) => {
+            if (idx >= 0 && AProg[idx] && AProg[idx].status === "in-progress") {
+              AProg[idx].status = "done";
+              await R(AProg);
+              chrome.runtime.sendMessage({ type: "PROGRESS", index: idx, status: "done" }).catch(() => {});
+            }
+          };
+          try {
+            const ckgUser = await getCkgUser(-1);
+            const isSchool = String(m?.kategori || "").toLowerCase().includes("sekolah") || m?.isSchool === true;
+            const apiRes = await runPelayananApi(-1, m || {}, {
+              ckgUser,
+              regId: m?.reg_id || null,
+              ticketNumber: m?.nomorTiket || null,
+              isSchool,
+              screeningDate: m?.attendDate || null,
+              dryRun: !!c,
+              fillNakesSkrining: effectiveFillNakesSkrining,
+              fieldRules: l,
+              interFormDelayMs: Math.max(250, Math.round(Number(r || 1200) * 0.5)),
+              signal: ctrl.signal,
+              onProgress: async (_idx, _total, title) => {
+                const cleanTitle = String(title || "").split(" · ")[0];
+                const nTarget = normTitle(cleanTitle);
+                let matchIdx = AProg.findIndex(
+                  (it, i2) => it.status !== "done" && (normTitle(it.title) === nTarget || normTitle(it.title).includes(nTarget) || nTarget.includes(normTitle(it.title)))
+                );
+                if (matchIdx === -1) {
+                  matchIdx = AProg.findIndex(it => it.status === "waiting");
+                }
+                if (lastActiveIdx !== -1 && lastActiveIdx !== matchIdx) {
+                  await markStepDone(lastActiveIdx);
+                }
+                if (matchIdx >= 0 && AProg[matchIdx]) {
+                  lastActiveIdx = matchIdx;
+                  AProg[matchIdx].status = "in-progress";
+                  await R(AProg);
+                  chrome.runtime.sendMessage({ type: "PROGRESS", index: matchIdx, status: "in-progress" }).catch(() => {});
+                }
+              }
+            });
+
+            if (lastActiveIdx !== -1) await markStepDone(lastActiveIdx);
+            const failedMap = new Map((apiRes?.failedForms || []).map(f => [normTitle(f.name), f.error]));
+            for (let i2 = 0; i2 < AProg.length; i2++) {
+              const item = AProg[i2];
+              const errMsg = failedMap.get(normTitle(item.title));
+              if (errMsg) {
+                item.status = "error";
+                item.error = errMsg;
+                chrome.runtime.sendMessage({ type: "PROGRESS", index: i2, status: "error", error: errMsg }).catch(() => {});
+              } else if (apiRes?.status === "done" && item.status !== "done") {
+                item.status = "done";
+                chrome.runtime.sendMessage({ type: "PROGRESS", index: i2, status: "done" }).catch(() => {});
+              }
+            }
+            await R(AProg);
+          } catch (err) {
+            if (ctrl.signal.aborted) hObj.stopped = true;
+            const errMsg = err?.message || String(err);
+            console.error("[START API Android] error:", errMsg);
+            for (let i2 = 0; i2 < AProg.length; i2++) {
+              if (AProg[i2].status === "in-progress" || AProg[i2].status === "waiting") {
+                AProg[i2].status = "error";
+                AProg[i2].error = errMsg;
+                chrome.runtime.sendMessage({ type: "PROGRESS", index: i2, status: "error", error: errMsg }).catch(() => {});
+                break;
+              }
+            }
+            await R(AProg);
+          } finally {
+            if (androidPelayananAbortCtrl === ctrl) androidPelayananAbortCtrl = null;
+            await chrome.storage.session.set({ otomasiRunning: false }).catch(() => {});
+            if (w === hObj) w = null;
+            chrome.runtime.sendMessage({ type: "DONE" }).catch(() => {});
+          }
+        })();
+        return { ok: true };
+      }
       N = new e({
         tabId: t,
         statusMenikah: a,
@@ -1739,6 +1897,10 @@ async function D(s) {
       if (w) w.stopped = true;
       if (N) N.stop();
       N = null;
+      if (androidPelayananAbortCtrl) {
+        try { androidPelayananAbortCtrl.abort(); } catch (_) {}
+        androidPelayananAbortCtrl = null;
+      }
       await chrome.storage.session.set({ otomasiRunning: false }).catch(() => {});
       return { ok: true };
     case "RETRY": {
@@ -1782,68 +1944,123 @@ async function D(s) {
     }
 
     case "RUN_PELAYANAN_AUTOMATION": {
+      // Full backend: jalankan pelayanan instan 100% via API tanpa membuka tab ASIK.
       const { recordIndex: t, nik: c, tanggalData: i, isExcel: l = false, patientRecord: d = null } = s;
       let g = false;
-      let PTabId = null;
+      const abortCtrl = new AbortController();
+      y[t] = abortCtrl;
+      syncBackendKeepAlive();
+
       try {
-        const abortCtrl = new AbortController();
-        y[t] = abortCtrl;
         chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, automationStatus: "in-progress" }).catch(() => {});
 
-        const m = l ? d : await f(c);
-        const A = m?.category ?? "UMUM";
-        const k = m?.sekolah;
-        const N = m?.kelas;
-        const wUrls = {
-          UMUM: "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan",
-          SEKOLAH: "https://sehatindonesiaku.kemkes.go.id/ckg-pelayanan-sekolah"
-        };
-        const SUrl = wUrls[A] ?? wUrls.UMUM;
-        const createdTab = await chrome.tabs.create({ url: SUrl });
-        PTabId = createdTab.id;
-        await new Promise(e => setTimeout(e, 1600));
-
-        const I = e => {
-          console.log("[Pelayanan Automation]", e);
-          chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, text: e }).catch(() => {});
+        const I = msg => {
+          console.log("[Pelayanan Automation Backend]", msg);
+          chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, text: msg }).catch(() => {});
         };
 
-        const _onDone = l ? () => {
-          u(d).then(() => {
-            console.log("[background] Excel patient inserted into pendaftaran_records — nik:", c);
-          }).catch(e => {
-            console.error("[background] Failed to insert Excel patient record:", e);
-          });
-        } : void 0;
+        let m = l ? d : await f(c).catch(() => null);
+        if (!m) m = d || { nik: c, category: "UMUM", status_pernikahan: "menikah", _noExcel: true };
 
-        const E = await a(PTabId, { nik: c, tahun: i.tahun, bulan: i.bulan, hari: i.hari, category: A, sekolah: k, kelas: N }, I, abortCtrl.signal, _onDone);
+        const categoryVal = String(m?.category ?? d?.category ?? "UMUM").toUpperCase();
+        const isSchool = categoryVal === "SEKOLAH" || m?.isSchool === true || m?.is_school === true;
+        const pad2 = v => String(v ?? "").padStart(2, "0");
+        const attDateStr =
+          i?.tahun && i?.bulan && i?.hari
+            ? `${i.tahun}-${pad2(i.bulan)}-${pad2(i.hari)}`
+            : m?.attendDate || m?.tanggal_daftar || null;
 
-        // 1. EARLY STATUS: ALREADY_SCREENED / DONE_PELAYANAN (Sudah Selesai Pemeriksaan Sebelumnya)
-        if ("ALREADY_SCREENED" === E?.earlyStatus || "DONE_PELAYANAN" === E?.earlyStatus) {
-          console.log("[background] Patient found in Selesai Pemeriksaan, marking ALREADY_SCREENED (Pernah Input)");
+        I("Menghubungkan sesi ASIK (backend)...");
+        const ckgUser = await getCkgUser(-1);
+
+        if (abortCtrl.signal.aborted) {
+          delete y[t];
+          syncBackendKeepAlive();
+          chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, automationStatus: "idle" }).catch(() => {});
+          return { ok: true };
+        }
+
+        const { ckg_ranges: nr, ckg_config: cr } = await chrome.storage.local.get(["ckg_ranges", "ckg_config"]);
+        const sRanges = nr ?? {};
+        const rawGender = m?.jenis_kelamin || m?.jeniskelamin || m?.jenisKelamin || m?.gender || m?.jk || "";
+        const normGender = String(rawGender).toLowerCase().startsWith("p")
+          ? "perempuan"
+          : String(rawGender).toLowerCase().startsWith("l")
+            ? "laki-laki"
+            : "";
+
+        const apiPatientData = {
+          ...m,
+          nama: m?.nama || m?.name || d?.nama || "",
+          nik: c || m?.nik || "",
+          nomorTiket: m?.nomorTiket || m?.no_tiket || m?.ticket_number || d?.nomorTiket || "",
+          reg_id: m?.reg_id || m?.regId || d?.reg_id || null,
+          tanggal_lahir: m?.tanggal_lahir || m?.tanggallahir || m?.tanggalLahir || "",
+          kategori: isSchool ? "anak" : (m?.kategori || "dewasa"),
+          category: categoryVal,
+          ...(normGender ? { jenisKelamin: normGender, jenis_kelamin: normGender } : {}),
+          status_pernikahan: m?.status_pernikahan || m?.statusnikah || m?.statusperkawinan || "menikah",
+          attendDate: attDateStr,
+          ...(!l && !d ? { _noExcel: true } : {})
+        };
+
+        const apiRules = await o(apiPatientData, sRanges);
+        const apiRes = await runPelayananApi(-1, apiPatientData, {
+          ckgUser,
+          regId: apiPatientData.reg_id || null,
+          ticketNumber: apiPatientData.nomorTiket || null,
+          isSchool,
+          screeningDate: attDateStr,
+          dryRun: false,
+          fillNakesSkrining: cr?.fillNakesSkrining === true,
+          fieldRules: apiRules,
+          interFormDelayMs: 400,
+          signal: abortCtrl.signal,
+          onProgress: (idx, total, title) => {
+            const pct = total > 0 ? Math.round(((idx + 1) / total) * 100) : 0;
+            chrome.runtime.sendMessage({
+              type: "PELAYANAN_INSTAN_STATUS",
+              nik: c,
+              automationStatus: "in-progress",
+              formIndex: idx + 1,
+              formTotal: total,
+              formName: title || "",
+              percent: pct,
+              text: `Form ${idx + 1}/${total} (${pct}%): ${title || ""}`
+            }).catch(() => {});
+          }
+        });
+
+        // 1. ABORTED
+        if (abortCtrl.signal.aborted || apiRes?.status === "aborted") {
           if (!l) {
-            try {
-              await h(`?nik=eq.${encodeURIComponent(c)}`, "ALREADY_SCREENED");
-            } catch (e) {
-              console.error("[background] Failed to update record status on early screened:", e);
-            }
+            try { await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN"); } catch (_) {}
           }
           delete y[t];
-          if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
+          syncBackendKeepAlive();
+          await updatePelayananInstanRecord(c, rec => { rec._status = "idle"; });
+          chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, automationStatus: "idle" }).catch(() => {});
+          return { ok: true };
+        }
+
+        // 2. ALREADY_SCREENED (sudah selesai pemeriksaan sebelumnya)
+        if (apiRes?.alreadyDone) {
+          if (!l) {
+            try { await h(`?nik=eq.${encodeURIComponent(c)}`, "ALREADY_SCREENED"); } catch (_) {}
+          }
+          delete y[t];
+          syncBackendKeepAlive();
 
           await updatePelayananInstanRecord(c, rec => {
             rec._status = "already-screened";
             rec.status = "ALREADY_SCREENED";
           });
-
           await addPelayananPendingStatus({ nik: c, automationStatus: "already-screened", recordStatus: "ALREADY_SCREENED" });
-
           updateQueueStatusToCkgbankot({
             nik: c,
             status_pelayanan: "Pernah Input",
             keterangan: "Pernah Input di ASIK Kemkes"
           }).catch(() => {});
-
           chrome.runtime.sendMessage({
             type: "PELAYANAN_INSTAN_STATUS",
             nik: c,
@@ -1851,269 +2068,93 @@ async function D(s) {
             recordStatus: "ALREADY_SCREENED",
             text: "Pernah Input"
           }).catch(() => {});
-
           return { ok: true, earlyStatus: "ALREADY_SCREENED" };
         }
 
-        // 2. EARLY STATUS: MISSING (Tidak Ditemukan)
-        if ("MISSING" === E?.earlyStatus) {
-          if (!l) {
-            try {
-              await h(`?nik=eq.${encodeURIComponent(c)}`, "MISSING");
-            } catch (e) {
-              console.error("[background] Failed to update record status on missing:", e);
-            }
-          }
-          delete y[t];
-          if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
+        // 3. SELESAI / PARTIAL
+        g = apiRes?.status === "done";
+        const finalRecordStatus = g ? "DONE_PELAYANAN" : "PARTIAL_DONE_PELAYANAN";
+        const failedSummary = (apiRes?.failedForms || []).map(x => `${x.name}: ${x.error}`).join("; ");
 
-          await updatePelayananInstanRecord(c, rec => {
-            rec._status = "error";
-            rec.status = "MISSING";
-          });
-
-          await addPelayananPendingStatus({ nik: c, automationStatus: "error", recordStatus: "MISSING" });
-
-          chrome.runtime.sendMessage({
-            type: "PELAYANAN_INSTAN_STATUS",
-            nik: c,
-            automationStatus: "error",
-            recordStatus: "MISSING"
-          }).catch(() => {});
-
-          return { ok: true, earlyStatus: "MISSING" };
+        if (g && l && d) {
+          u(d).catch(err => console.error("[background] Failed to insert Excel patient record:", err));
         }
-
-        // 2b. EARLY STATUS: SERVER_ERROR_SKIP (Internal Server Error 3x dilewati)
-        if ("SERVER_ERROR_SKIP" === E?.earlyStatus) {
-          console.warn(`[background] Patient ${c} skipped due to persistent Internal Server Error (3x refresh)`);
-          if (!l) {
-            try {
-              await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN");
-            } catch (e) {
-              console.error("[background] Failed to update record status on server error skip:", e);
-            }
-          }
-          delete y[t];
-          if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
-
-          const { "pelayanan-instan-records": curRecs = [] } = await chrome.storage.session.get("pelayanan-instan-records");
-          const curIdx = curRecs.findIndex(r => r.nik === c);
-          if (curIdx !== -1) {
-            curRecs[curIdx]._status = "error";
-            curRecs[curIdx].status = "SERVER_ERROR";
-            curRecs[curIdx]._errorMsg = "Internal Server Error (3x dilewati)";
-            await chrome.storage.session.set({ "pelayanan-instan-records": curRecs });
-          }
-
-          const { pelayananInstanPendingStatuses: ep = [] } = await chrome.storage.session.get("pelayananInstanPendingStatuses");
-          ep.push({ nik: c, automationStatus: "error", recordStatus: "SERVER_ERROR" });
-          await chrome.storage.session.set({ pelayananInstanPendingStatuses: ep });
-
-          chrome.runtime.sendMessage({
-            type: "PELAYANAN_INSTAN_STATUS",
-            nik: c,
-            automationStatus: "error",
-            recordStatus: "SERVER_ERROR",
-            text: "Internal Server Error (3x dilewati)"
-          }).catch(() => {});
-
-          return { ok: true, earlyStatus: "SERVER_ERROR_SKIP" };
-        }
-
-        // 3. ABORTED
-        if (abortCtrl.signal.aborted) {
-          console.log("[background] Automation was stopped by user");
-          if (!l) {
-            try {
-              await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN");
-            } catch (e) {}
-          }
-          delete y[t];
-          if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
-          chrome.runtime.sendMessage({ type: "PELAYANAN_INSTAN_STATUS", nik: c, automationStatus: "idle" }).catch(() => {});
-          return { ok: true };
-        }
-
-        // 4. NORMAL FORM AUTOMATION
-        const bRules = m ? await r(m) : {};
-        console.log("[background] Running uncheck all on tab", PTabId, "(pass 1/2)");
-        try { await n(PTabId, bRules); } catch (e) { console.error("[background] Uncheck all error:", e); }
-        console.log("[background] Running uncheck all on tab", PTabId, "(pass 2/2)");
-        try { await n(PTabId, bRules); } catch (e) { console.error("[background] Uncheck all error:", e); }
-
-        console.log("[background] Starting form automation phase...");
-        try {
-          let recData = null;
+        if (!l) {
           try {
-            recData = await f(c);
-          } catch (e) {}
-          if (!recData) recData = m;
-          if (!recData) {
-            recData = { nik: c, category: "dewasa", status_pernikahan: "menikah", _noExcel: true };
-          } else if (!l && !m) {
-            recData = { ...recData, _noExcel: true };
-          }
-
-          const { ckg_ranges: nr, ckg_config: cr } = await chrome.storage.local.get(["ckg_ranges", "ckg_config"]);
-          const sRanges = nr ?? {};
-          const iDelay = Math.round(1e3 * (cr?.delay ?? 1.2));
-          const lRules = await o(recData, sRanges);
-          const attDateStr = s.tanggalData ? `${s.tanggalData.tahun}-${s.tanggalData.bulan}-${s.tanggalData.hari}` : null;
-
-          const uAuto = new e({
-            tabId: PTabId,
-            statusMenikah: recData.status_pernikahan || "menikah",
-            delay: iDelay,
-            testMode: cr?.testMode ?? false,
-            fillNakesSkrining: cr?.fillNakesSkrining === true,
-            fieldRules: lRules,
-            items: null,
-            attendDate: attDateStr,
-            patientData: recData,
-            onProgress: (idx, status, title, error) => {
-              I(`${title}: ${status}`);
-            },
-            onDone: () => {
-              I("✓ Semua form berhasil diselesaikan");
-            }
-          });
-
-          console.log("[background] Starting automation run through all items (pass 1/2)...");
-          await uAuto.run();
-          if (!uAuto._stopped && !uAuto.pelayananFinished) {
-            console.log("[background] Starting automation run pass 2 for remaining items...");
-            await uAuto.run();
-          }
-
-          // Jaminan Tahap Akhir: Jika pelayananFinished belum tercapai (misal butuh klik tombol Selesaikan Layanan)
-          if (!uAuto._stopped && !uAuto.pelayananFinished) {
-            console.log("[background] Memanggil uAuto.finishPelayanan() secara eksplisit dari background...");
-            const finRes = await uAuto.finishPelayanan().catch(e => ({ success: false, error: e.message }));
-            if (finRes?.success) {
-              uAuto.pelayananFinished = true;
-              console.log("[background] uAuto.finishPelayanan() berhasil diselesaikan.");
-            } else {
-              console.warn("[background] uAuto.finishPelayanan() gagal:", finRes);
-            }
-          }
-
-          let isAllDone = false;
-          if (uAuto.pelayananFinished) {
-            isAllDone = true;
-          } else {
-            try {
-              const verifyRes = await uAuto.verifyAllDone();
-              // Jika tombol Selesaikan Layanan masih ada di web ASIK, JANGAN pernah anggap Berhasil!
-              if (verifyRes?.hasSelesaikanBtn) {
-                console.warn("[background] Tombol Selesaikan Layanan masih ada di web ASIK. Pasien belum selesai penuh.");
-                isAllDone = false;
-              } else {
-                const hasNoFailed = (uAuto.failedItems || []).length === 0;
-                const noRemainingInput = !verifyRes?.anyActiveInputBtn;
-                isAllDone = (verifyRes?.allDone && hasNoFailed) || (noRemainingInput && hasNoFailed && !verifyRes?.hasSelesaikanBtn);
-              }
-            } catch (err) {
-              console.warn("[background] verifyAllDone failed:", err.message);
-              isAllDone = false;
-            }
-          }
-
-          g = isAllDone;
-          const finalStatus = isAllDone ? "DONE_PELAYANAN" : "PARTIAL_DONE_PELAYANAN";
-          if (!l) {
-            try {
-              if (recData?.id) {
-                await h(`?id=eq.${encodeURIComponent(recData.id)}`, finalStatus);
-              }
-              await h(`?nik=eq.${encodeURIComponent(c)}`, finalStatus);
-            } catch (e) {
-              console.error("[background] Failed to update supabase status:", e);
-            }
-          }
-        } catch (formErr) {
-          console.error("[background] Form automation error:", formErr);
-          I(`Form automation error: ${formErr.message}`);
-          g = false;
-          const isServerError = formErr?.message?.includes("INTERNAL_SERVER_ERROR_SKIP");
-          if (!l) {
-            try {
-              await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN");
-            } catch (e) {}
-          }
-          if (isServerError) {
-            delete y[t];
-            if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
-
-            await updatePelayananInstanRecord(c, rec => {
-              rec._status = "error";
-              rec.status = "SERVER_ERROR";
-              rec._errorMsg = "Internal Server Error (3x dilewati)";
-            });
-
-            await addPelayananPendingStatus({ nik: c, automationStatus: "error", recordStatus: "SERVER_ERROR" });
-
-            chrome.runtime.sendMessage({
-              type: "PELAYANAN_INSTAN_STATUS",
-              nik: c,
-              automationStatus: "error",
-              recordStatus: "SERVER_ERROR",
-              text: "Internal Server Error (3x dilewati)"
-            }).catch(() => {});
-
-            return { ok: true, earlyStatus: "SERVER_ERROR_SKIP" };
+            if (m?.id) await h(`?id=eq.${encodeURIComponent(m.id)}`, finalRecordStatus);
+            await h(`?nik=eq.${encodeURIComponent(c)}`, finalRecordStatus);
+          } catch (e) {
+            console.error("[background] Failed to update supabase status:", e);
           }
         }
 
         delete y[t];
-        if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
-
-        const R = g ? "DONE_PELAYANAN" : "PARTIAL_DONE_PELAYANAN";
-        console.log("[background] finalRecordStatus:", R, "| formAutomationSuccess:", g);
+        syncBackendKeepAlive();
 
         await updatePelayananInstanRecord(c, rec => {
           rec._status = g ? "done" : "partial";
-          rec.status = R;
+          rec.status = finalRecordStatus;
+          if (!g && failedSummary) rec._errorMsg = failedSummary;
         });
-
-        await addPelayananPendingStatus({ nik: c, automationStatus: g ? "done" : "partial", recordStatus: R });
-
+        await addPelayananPendingStatus({
+          nik: c,
+          automationStatus: g ? "done" : "partial",
+          recordStatus: finalRecordStatus
+        });
         chrome.runtime.sendMessage({
           type: "PELAYANAN_INSTAN_STATUS",
           nik: c,
           automationStatus: g ? "done" : "partial",
-          recordStatus: R
+          recordStatus: finalRecordStatus,
+          text: g ? "✓ Semua form berhasil diselesaikan" : (failedSummary || "Sebagian form gagal")
         }).catch(() => {});
 
         return { ok: true };
       } catch (err) {
-        console.error("[RUN_PELAYANAN_AUTOMATION] error:", err);
+        const errMsg = err?.message || String(err);
+        console.error("[RUN_PELAYANAN_AUTOMATION] backend error:", errMsg);
         delete y[t];
-        if (PTabId) chrome.tabs.remove(PTabId).catch(() => {});
+        syncBackendKeepAlive();
 
-        if (!g && !l) {
-          try {
-            await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN");
-          } catch (e) {}
+        // Pasien tidak ditemukan di daftar kunjungan ASIK -> status MISSING
+        if (/reg_id tidak ditemukan/i.test(errMsg)) {
+          if (!l) {
+            try { await h(`?nik=eq.${encodeURIComponent(c)}`, "MISSING"); } catch (_) {}
+          }
+          await updatePelayananInstanRecord(c, rec => {
+            rec._status = "error";
+            rec.status = "MISSING";
+            rec._errorMsg = errMsg;
+          });
+          await addPelayananPendingStatus({ nik: c, automationStatus: "error", recordStatus: "MISSING" });
+          chrome.runtime.sendMessage({
+            type: "PELAYANAN_INSTAN_STATUS",
+            nik: c,
+            automationStatus: "error",
+            recordStatus: "MISSING",
+            text: "Pasien tidak ditemukan di antrean ASIK"
+          }).catch(() => {});
+          return { ok: true, earlyStatus: "MISSING" };
         }
 
+        if (!g && !l) {
+          try { await h(`?nik=eq.${encodeURIComponent(c)}`, "PARTIAL_DONE_PELAYANAN"); } catch (_) {}
+        }
         const R = g ? "DONE_PELAYANAN" : "PARTIAL_DONE_PELAYANAN";
-
         await updatePelayananInstanRecord(c, rec => {
           rec._status = "error";
           rec.status = R;
-          rec._errorMsg = err.message;
+          rec._errorMsg = errMsg;
         });
-
         chrome.runtime.sendMessage({
           type: "PELAYANAN_INSTAN_STATUS",
           nik: c,
           automationStatus: "error",
           recordStatus: R,
-          text: err.message
+          text: errMsg
         }).catch(() => {});
 
-        return { ok: false, error: err.message };
+        return { ok: false, error: errMsg };
       }
     }
 
@@ -2124,6 +2165,7 @@ async function D(s) {
         t.abort();
         delete y[e];
       }
+      syncBackendKeepAlive();
       const { pelayananQueue: q = [] } = await chrome.storage.session.get("pelayananQueue");
       const filteredQ = q.filter(j => j.recordIndex !== e);
       if (filteredQ.length !== q.length) {
@@ -2151,17 +2193,15 @@ async function D(s) {
       return { ok: true, valid: await T() };
 
     case "PENDAFTARAN_START": {
-      const { tabId: e, patient: a, patientIndex: n, delayMultiplier: o, skipKonfirmasiHadir: skipHadir } = s;
+      const { patient: a, patientIndex: n } = s;
       await chrome.storage.session.set({ pendaftaranRunning: true });
-      const r = new t({
-        tabId: e,
+      const r = createBackendPendaftaranRunner({
         patient: a,
         patientIndex: n,
-        delayMultiplier: o,
         category: a.category ?? "UMUM",
-        skipKonfirmasiHadir: skipHadir,
         onStatus: async (e, t = null, errorMsg = null, extraData = {}) => {
           delete S[n];
+          syncBackendKeepAlive();
           await chrome.storage.session.remove(`pendaftaranStop_${n}`).catch(() => {});
           const s = "stopped" === e ? "idle" : e;
           const { pendaftaranPatients: o } = await chrome.storage.session.get("pendaftaranPatients");
@@ -2201,9 +2241,11 @@ async function D(s) {
         }
       });
       S[n] = r;
+      syncBackendKeepAlive();
       r.run().catch(async e => {
         console.error("[Pendaftaran BG] unhandled error:", e);
         delete S[n];
+        syncBackendKeepAlive();
         await chrome.storage.session.set({ pendaftaranRunning: false });
         chrome.runtime.sendMessage({ type: "PENDAFTARAN_STATUS", patientIndex: n, status: "error", errorMsg: e?.message || "Terjadi kesalahan" }).catch(() => {});
       });
@@ -2281,50 +2323,42 @@ async function D(s) {
         await chrome.storage.session.set({ pendaftaranPatients: l });
       }
       await chrome.storage.session.set({ pendaftaranQueue: { patients: [] }, pendaftaranRunning: false });
+      syncBackendKeepAlive();
       chrome.runtime.sendMessage({ type: "PENDAFTARAN_ALL_STOPPED" }).catch(() => {});
       return { ok: true };
+    }
+
+    case "KEEP_ALIVE_PING":
+      return { ok: true, active: hasAnyBackendQueueRunning() };
+
+    case "SSI_OFFSCREEN_READY":
+      return { ok: true };
+
+    case "SSI_READ_COOKIES": {
+      const cookies = await readSsiCookies();
+      return { ok: true, cookies };
+    }
+
+    case "SSI_DIRECT_SELFTEST": {
+      const modeNow = await getApiMode();
+      const cookies = await chrome.cookies
+        .getAll({ url: "https://sehatindonesiaku.kemkes.go.id/", partitionKey: {} })
+        .catch(() => []);
+      const res = await directRequest("/api/user-management/me");
+      return {
+        ok: true,
+        mode: modeNow,
+        cookieNames: (cookies || []).map(c => c.name),
+        status: res.status,
+        error: res.error || null,
+        user: res.body?.data?.name || null
+      };
     }
 
     case "PENDAFTARAN_API_TEST": {
       const { rows = [], dryRun = true, delayMs = 1500 } = s;
       try {
-        const CKG_URL = "https://sehatindonesiaku.kemkes.go.id";
-        const getCkgTab = async () => {
-          let tabs = await chrome.tabs.query({ url: `${CKG_URL}/*` }).catch(() => []);
-          if (!tabs.length) {
-            tabs = (await chrome.tabs.query({}).catch(() => [])).filter(
-              t => typeof t.url === "string" && t.url.startsWith(CKG_URL)
-            );
-          }
-          const validTabs = tabs.filter(t => typeof t.id === "number" && t.id >= 0);
-          if (validTabs.length) {
-            return (validTabs.find(t => t.status === "complete") ?? validTabs[0]).id;
-          }
-          const createdTab = await chrome.tabs.create({ url: `${CKG_URL}/`, active: false });
-          await new Promise(resolve => {
-            const listener = (tid, changeInfo) => {
-              if (tid === createdTab.id && changeInfo.status === "complete") {
-                chrome.tabs.onUpdated.removeListener(listener);
-                resolve();
-              }
-            };
-            chrome.tabs.onUpdated.addListener(listener);
-            setTimeout(() => {
-              chrome.tabs.onUpdated.removeListener(listener);
-              resolve();
-            }, 15000);
-          });
-          if (typeof createdTab?.id !== "number" || createdTab.id < 0) {
-            throw new Error("Tidak bisa membuka tab CKG. Buka https://sehatindonesiaku.kemkes.go.id dan login dulu.");
-          }
-          return createdTab.id;
-        };
-
-        const tabId = await getCkgTab();
-        if (typeof tabId !== "number" || tabId < 0) {
-          throw new Error("Tab CKG tidak ditemukan. Buka https://sehatindonesiaku.kemkes.go.id di tab lain, login, lalu jalankan lagi.");
-        }
-
+        const tabId = -1;
         const userObj = await getCkgUser(tabId);
         const results = [];
         const resultMap = {};
@@ -2447,6 +2481,7 @@ async function D(s) {
         pelayananPaused: false,
         asikLiveRunning: false
       });
+      syncBackendKeepAlive();
       chrome.runtime.sendMessage({ type: "PELAYANAN_ALL_STOPPED" }).catch(() => {});
       return { ok: true };
     }
@@ -2469,6 +2504,7 @@ async function D(s) {
         try { daftarLayaniAbortCtrl.abort(); } catch (_) {}
       }
       await chrome.storage.session.set({ daftarLayaniRunning: false });
+      syncBackendKeepAlive();
       return { ok: true };
     }
 
@@ -2492,16 +2528,14 @@ async function D(s) {
         try { tatalaksanaAbortCtrl.abort(); } catch (_) {}
       }
       await chrome.storage.session.set({ tatalaksanaRunning: false });
+      syncBackendKeepAlive();
       return { ok: true };
     }
 
     case "FETCH_ASIK_SCHOOLS_API": {
       try {
-        const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-        const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
-        if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
-        const ckgUser = await getCkgUser(asikTab.id);
-        const schools = await fetchAsikSchoolsApi(asikTab.id, ckgUser);
+        const ckgUser = await getCkgUser(-1);
+        const schools = await fetchAsikSchoolsApi(-1, ckgUser);
         return { ok: true, schools };
       } catch (err) {
         return { ok: false, error: err?.message || String(err) };
@@ -2510,10 +2544,7 @@ async function D(s) {
 
     case "FETCH_ASIK_CLASSES_API": {
       try {
-        const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-        const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
-        if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
-        const classes = await fetchAsikClassesApi(asikTab.id, s.jenjangCode || "");
+        const classes = await fetchAsikClassesApi(-1, s.jenjangCode || "");
         return { ok: true, classes };
       } catch (err) {
         return { ok: false, error: err?.message || String(err) };
@@ -2522,14 +2553,12 @@ async function D(s) {
 
     case "SCAN_ASIK_LIVE_API": {
       try {
-        const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-        const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
-        if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
-        const ckgUser = await getCkgUser(asikTab.id);
+        const asikTab = typeof s.isSchool === "boolean" ? { id: -1, url: "" } : await findAsikTab();
+        const ckgUser = await getCkgUser(-1);
         const isSchool = typeof s.isSchool === "boolean"
           ? s.isSchool
           : !!(asikTab.url && asikTab.url.includes("ckg-pelayanan-sekolah"));
-        const patients = await fetchPendingPatientsApi(asikTab.id, {
+        const patients = await fetchPendingPatientsApi(-1, {
           ckgUser,
           isSchool,
           includeBelum: s.includeBelum !== false,
@@ -2553,13 +2582,68 @@ async function D(s) {
       }
     }
 
+    case "FETCH_PELAYANAN_DETAIL_API": {
+      try {
+        const ckgUser = await getCkgUser(-1);
+        const faskesCode = ckgUser?.faskesCode || ckgUser?.faskes_code || "";
+        const userId = ckgUser?.user?.user_id || ckgUser?.user?.id || ckgUser?.userId || "";
+        const regId = await resolveRegId(-1, {
+          regId: s.regId || null,
+          ticketNumber: s.ticketNumber || null,
+          nik: s.nik || null,
+          faskesCode,
+          userId,
+          isSchool: !!s.isSchool,
+          screeningDate: s.screeningDate || null
+        });
+        const userField = ckgUser?.user?.faskes_code ? { user: ckgUser.user } : {};
+        const detailRes = await postSsiWithRetry(-1, DETAIL_SCREENING_URL, { ...userField, reg_id: regId });
+        if (!detailRes.ok || !detailRes.body?.data) {
+          throw new Error(detailRes.body?.message || detailRes.error || `Gagal mengambil detail pasien (${detailRes.status})`);
+        }
+        const d = detailRes.body.data;
+        const pDetail = d.patient_detail || {};
+        const forms = collectFormsFromDetail(d);
+        const kategori =
+          d.category_name ||
+          d.category ||
+          pDetail.category ||
+          (s.isSchool ? "Anak Sekolah" : "Dewasa");
+        const rawGender = String(pDetail.gender || d.gender || "").toLowerCase();
+        const jenisKelamin = rawGender.includes("perempuan") || rawGender === "p" ? "Perempuan" : "Laki-laki";
+        const attendRaw = d.treatment?.attend_date || d.register_date || "";
+        const attendDate = String(attendRaw).slice(0, 10).match(/^\d{4}-\d{2}-\d{2}$/) ? String(attendRaw).slice(0, 10) : getLocalTodayIso();
+        return {
+          ok: true,
+          regId,
+          name: pDetail.fullname || d.fullname || "",
+          kategori,
+          jenisKelamin,
+          nik: pDetail.nik || d.nik || s.nik || "",
+          tanggalLahir: pDetail.birth_date || "",
+          nomorTiket: d.ticket_number || s.ticketNumber || "",
+          attendDate,
+          isSchool: Boolean(s.isSchool || String(d.program_code || "").toUpperCase().includes("SEKOLAH")),
+          domicile: d.domicile || null,
+          job: d.job?.text || null,
+          bornDate: pDetail.patient_born_date || pDetail.birth_date || null,
+          mobileNumber: pDetail.patient_mobile_number || pDetail.mobile_number || null,
+          items: forms.map((f, idx) => ({
+            title: f.name,
+            index: idx,
+            done: Boolean(f.isSubmitted || f.isSkipped),
+            source: f.source === "mandiri" ? "table" : "grid"
+          }))
+        };
+      } catch (err) {
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+
     case "PELAYANAN_API_RUN": {
-      const tabs = await chrome.tabs.query({ url: "*://sehatindonesiaku.kemkes.go.id/*" });
-      const asikTab = tabs.find(t => t.url && t.url.includes("ckg-pelayanan")) || tabs[0];
-      if (!asikTab) return { ok: false, error: "Tab web ASIK tidak ditemukan" };
-      const ckgUser = await getCkgUser(asikTab.id);
+      const ckgUser = await getCkgUser(-1);
       const { ckg_config: crApiRun } = await chrome.storage.local.get("ckg_config");
-      const res = await runPelayananApi(asikTab.id, s.patient || {}, {
+      const res = await runPelayananApi(-1, s.patient || {}, {
         ckgUser,
         regId: s.regId || null,
         ticketNumber: s.ticketNumber || null,
@@ -2604,6 +2688,7 @@ async function D(s) {
       }
       activePelayananWorkers = 0;
       isDispatchingPelayanan = false;
+      syncBackendKeepAlive();
       chrome.runtime.sendMessage({ type: "PELAYANAN_ALL_STOPPED" }).catch(() => {});
       return { ok: true };
     }
@@ -2627,10 +2712,12 @@ async function D(s) {
   }
 }
 
-chrome.runtime.onMessage.addListener((e, t, a) => (
-  D(e).then(a).catch(e => a({ ok: false, error: e.message })),
-  true
-));
+chrome.runtime.onMessage.addListener((e, t, a) => {
+  // Pesan untuk dokumen offscreen dijawab oleh dokumen itu sendiri.
+  if (e?.target === "offscreen") return;
+  D(e).then(a).catch(e => a({ ok: false, error: e.message }));
+  return true;
+});
 
 chrome.runtime.onStartup.addListener(async () => {
   try {
@@ -2639,6 +2726,7 @@ chrome.runtime.onStartup.addListener(async () => {
       await setChromeProxy(vpn_config);
     }
   } catch (e) {}
+  ensureAsikHeaderRules().catch(() => {});
   setupHeartbeatAlarm().catch(() => {});
   setTimeout(() => pingCkgSession().catch(() => {}), 3000);
 });
@@ -2650,6 +2738,7 @@ chrome.runtime.onInstalled.addListener(async () => {
       await setChromeProxy(vpn_config);
     }
   } catch (e) {}
+  ensureAsikHeaderRules().catch(() => {});
   setupHeartbeatAlarm().catch(() => {});
   setTimeout(() => pingCkgSession().catch(() => {}), 2000);
 });

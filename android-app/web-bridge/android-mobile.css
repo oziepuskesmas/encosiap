@@ -1,0 +1,3177 @@
+/**
+ * android-mobile.css
+ * Material Design 3 (Material You) UI/UX Layer for ENCO Android APK
+ * Dual Theme:
+ *   - Light (Primary): Clinical Teal (#006B58 / #F5FBF8)
+ *   - Dark (Extension): Midnight Slate & Sky Blue (#090D16 / #0F172A / #38BDF8)
+ * Scoped strictly to `html.enco-android-app` so Chrome Extension popup UI stays untouched.
+ */
+
+/* ── 1. Theme Tokens (Default: Dark Extension · Optional: Light Teal) ────── */
+html.enco-android-app #tab-pengaturan .superadmin-only-feature,
+html.enco-android-app [data-tab="scan-hasil"],
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="scan-hasil"],
+html.enco-android-app #tab-scan-hasil {
+  display: none !important;
+}
+
+html.enco-android-app,
+html.enco-android-app[data-m3-theme="Dark"] {
+  --m3-surface: #090D16;
+  --m3-surfacelowest: #0B1222;
+  --m3-surfacelow: #0F172A;
+  --m3-surfacecontainer: #131E36;
+  --m3-surfacehigh: #1B2944;
+  --m3-surfacehighest: #233454;
+  --m3-onsurface: #F8FAFC;
+  --m3-onsurfacevariant: #94A3B8;
+  --m3-outline: #475569;
+  --m3-outlinevariant: rgba(56, 189, 248, 0.26);
+  --m3-primary: #38BDF8;
+  --m3-onprimary: #002740;
+  --m3-primarycontainer: rgba(14, 165, 233, 0.24);
+  --m3-onprimarycontainer: #E0F2FE;
+  --m3-secondarycontainer: rgba(56, 189, 248, 0.16);
+  --m3-onsecondarycontainer: #E2E8F0;
+  --m3-tertiarycontainer: rgba(16, 185, 129, 0.18);
+  --m3-ontertiarycontainer: #A7F3D0;
+  --m3-success: #34D399;
+  --m3-successcontainer: rgba(16, 185, 129, 0.20);
+  --m3-onsuccesscontainer: #A7F3D0;
+  --m3-warning: #FBBF24;
+  --m3-warningcontainer: rgba(245, 158, 11, 0.18);
+  --m3-onwarningcontainer: #FDE68A;
+  --m3-error: #F87171;
+  --m3-errorcontainer: rgba(239, 68, 68, 0.18);
+  --m3-onerrorcontainer: #FECACA;
+  --m3-scrim: rgba(2, 6, 23, 0.78);
+  --m3-shadow-soft: 0 4px 14px rgba(2, 6, 23, 0.35);
+  --m3-shadow-card: 0 8px 24px rgba(2, 6, 23, 0.45);
+  --m3-shadow-elevated: 0 16px 40px rgba(2, 6, 23, 0.65);
+
+  /* Splash fluid wave palette (Dark Extension Default) */
+  --splash-grad-top: #0B1930;
+  --splash-grad-mid: #090D16;
+  --splash-grad-bot: #0A1B36;
+  --splash-wave-1: rgba(56, 189, 248, 0.14);
+  --splash-wave-2: rgba(2, 132, 199, 0.20);
+  --splash-wave-3: rgba(37, 99, 235, 0.24);
+  --splash-wave-4: rgba(56, 189, 248, 0.28);
+  --splash-squircle-bg: #132544;
+  --splash-squircle-ring: rgba(56, 189, 248, 0.42);
+  --splash-title-color: #E6EDF7;
+  --splash-sub-color: #9FB0C7;
+  --splash-track-bg: rgba(148, 163, 184, 0.22);
+  --splash-bar-grad: linear-gradient(90deg, #0284C7 0%, #38BDF8 65%, #34D399 100%);
+  --splash-status-color: #9FB0C7;
+
+  /* Extension CSS variable alignment */
+  --color-bg: #090d16;
+  --color-surface: #0f172a;
+  --color-surface-2: #141f35;
+  --color-border: rgba(56, 189, 248, 0.25);
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-primary: #0ea5e9;
+  --color-primary-hover: #38bdf8;
+  --font: "Roboto", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-cyber: "Roboto", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color-scheme: dark;
+}
+
+html.enco-android-app[data-m3-theme="Light"] {
+  --m3-surface: #F5FBF8;
+  --m3-surfacelowest: #FFFFFF;
+  --m3-surfacelow: #EFF5F2;
+  --m3-surfacecontainer: #E9F0EC;
+  --m3-surfacehigh: #E3EAE6;
+  --m3-surfacehighest: #DDE4E0;
+  --m3-onsurface: #171D1B;
+  --m3-onsurfacevariant: #3F4946;
+  --m3-outline: #6F7975;
+  --m3-outlinevariant: #BFC9C4;
+  --m3-primary: #006B58;
+  --m3-onprimary: #FFFFFF;
+  --m3-primarycontainer: #9FF2DC;
+  --m3-onprimarycontainer: #002019;
+  --m3-secondarycontainer: #CFE9E0;
+  --m3-onsecondarycontainer: #0A201A;
+  --m3-tertiarycontainer: #CAE6FF;
+  --m3-ontertiarycontainer: #001E30;
+  --m3-success: #006E4B;
+  --m3-successcontainer: #C4F5DF;
+  --m3-onsuccesscontainer: #002114;
+  --m3-warning: #825500;
+  --m3-warningcontainer: #FFDEA8;
+  --m3-onwarningcontainer: #291800;
+  --m3-error: #BA1A1A;
+  --m3-errorcontainer: #FFDAD6;
+  --m3-onerrorcontainer: #410002;
+  --m3-scrim: rgba(0, 0, 0, 0.40);
+  --m3-shadow-soft: 0 2px 8px rgba(0, 32, 25, 0.06);
+  --m3-shadow-card: 0 4px 16px rgba(0, 32, 25, 0.08);
+  --m3-shadow-elevated: 0 8px 24px rgba(0, 32, 25, 0.14);
+
+  /* Splash fluid wave palette (Light) */
+  --splash-grad-top: #9DF0DF;
+  --splash-grad-mid: #E7FBF6;
+  --splash-grad-bot: #CBEBFA;
+  --splash-wave-1: rgba(255, 255, 255, 0.62);
+  --splash-wave-2: rgba(52, 211, 153, 0.22);
+  --splash-wave-3: rgba(14, 165, 233, 0.28);
+  --splash-wave-4: rgba(2, 132, 199, 0.34);
+  --splash-squircle-bg: #36D3B8;
+  --splash-squircle-ring: rgba(255, 255, 255, 0.72);
+  --splash-title-color: #0F172A;
+  --splash-sub-color: #3F4946;
+  --splash-track-bg: rgba(15, 23, 42, 0.14);
+  --splash-bar-grad: linear-gradient(90deg, #006B58 0%, #10B981 60%, #0EA5E9 100%);
+  --splash-status-color: #334155;
+
+  --color-bg: var(--m3-surface);
+  --color-surface: var(--m3-surfacelow);
+  --color-surface-2: var(--m3-surfacecontainer);
+  --color-border: var(--m3-outlinevariant);
+  --color-text: var(--m3-onsurface);
+  --color-text-muted: var(--m3-onsurfacevariant);
+  --color-primary: var(--m3-primary);
+  --color-primary-hover: var(--m3-primary);
+  color-scheme: light;
+}
+
+/* ── 2. Fullscreen Mobile Foundation & Typography ────────────────────────── */
+html.enco-android-app,
+html.enco-android-app body {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100vw !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  font-family: "Roboto", system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+  background: var(--m3-surface) !important;
+  color: var(--m3-onsurface) !important;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.enco-android-app body::before,
+html.enco-android-app body::after {
+  display: none !important;
+}
+
+html.enco-android-app #main-screen {
+  width: 100% !important;
+  max-width: 100vw !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  background-color: var(--m3-surface) !important;
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px),
+    radial-gradient(circle at 90% 8%, rgba(56, 189, 248, 0.15) 0%, transparent 45%),
+    radial-gradient(circle at 10% 84%, rgba(16, 185, 129, 0.10) 0%, transparent 46%) !important;
+  background-size: 18px 18px, 100% 100%, 100% 100% !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #main-screen {
+  background-color: var(--m3-surface) !important;
+  background-image:
+    radial-gradient(rgba(0, 107, 88, 0.065) 1px, transparent 1px),
+    radial-gradient(circle at 90% 8%, rgba(14, 165, 233, 0.10) 0%, transparent 45%),
+    radial-gradient(circle at 10% 84%, rgba(16, 185, 129, 0.09) 0%, transparent 46%) !important;
+  background-size: 18px 18px, 100% 100%, 100% 100% !important;
+}
+
+html.enco-android-app #popup-layout,
+html.enco-android-app .popup {
+  width: 100% !important;
+  max-width: 100vw !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+}
+
+html.enco-android-app #main-screen {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+  overflow: hidden !important;
+}
+
+html.enco-android-app * {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+/* ── 3. Fluid Organic Waves Splash Screen (Locked Approved Design) ────────── */
+#enco-android-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 16px) + 24px) 24px calc(env(safe-area-inset-bottom, 20px) + 42px);
+  background: linear-gradient(165deg, var(--splash-grad-top) 0%, var(--splash-grad-mid) 48%, var(--splash-grad-bot) 100%);
+  overflow: hidden;
+  transition: opacity 0.36s cubic-bezier(0.2, 0, 0, 1), visibility 0.36s ease;
+}
+
+#enco-android-splash.enco-splash--hide {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.enco-splash__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.enco-splash__spacer {
+  height: 24px;
+  position: relative;
+  z-index: 1;
+}
+
+.enco-splash__hero {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: -16px;
+}
+
+.enco-splash__squircle {
+  width: 118px;
+  height: 118px;
+  border-radius: 32px;
+  background: var(--splash-squircle-bg);
+  border: 2px solid var(--splash-squircle-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 18px 40px rgba(0, 32, 25, 0.16), 0 4px 12px rgba(0, 0, 0, 0.08);
+  margin-bottom: 20px;
+}
+
+.enco-splash__icon {
+  width: 88px;
+  height: 88px;
+  border-radius: 22px;
+  object-fit: cover;
+  display: block;
+}
+
+.enco-splash__title {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  line-height: 1.12;
+  color: var(--splash-title-color);
+}
+
+.enco-splash__subtitle {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  color: var(--splash-sub-color);
+}
+
+.enco-splash__loader {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 220px;
+}
+
+.enco-splash__bar-track {
+  width: 196px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--splash-track-bg);
+  overflow: hidden;
+}
+
+.enco-splash__bar-fill {
+  width: 46%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--splash-bar-grad);
+  animation: encoSplashProgress 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes encoSplashProgress {
+  0% { transform: translateX(-105%); }
+  65% { transform: translateX(135%); }
+  100% { transform: translateX(225%); }
+}
+
+.enco-splash__text {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  color: var(--splash-status-color);
+  text-align: center;
+}
+
+/* ── 4. Extension Placement Header (Softened, No "Siap" Pill) ─────────────── */
+html.enco-android-app .popup__header {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12) !important;
+  padding: 10px 16px 12px !important;
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+
+html.enco-android-app .popup__header::before,
+html.enco-android-app .popup__header::after,
+html.enco-android-app .header-pulse-glow {
+  display: none !important;
+}
+
+/* Hide browser-only buttons AND "Siap" status badge as requested */
+html.enco-android-app .header-status-badge,
+html.enco-android-app #btn-open-sidepanel,
+html.enco-android-app #btn-open-tab-mode,
+html.enco-android-app #btn-reload-extension,
+html.enco-android-app #mobile-tab-banner {
+  display: none !important;
+}
+
+html.enco-android-app .header-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+html.enco-android-app .header-brand-logo-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 11px !important;
+}
+
+html.enco-android-app .header-avatar-img {
+  border-radius: 12px !important;
+}
+
+html.enco-android-app .popup__title {
+  color: var(--m3-onsurface) !important;
+  background: none !important;
+  -webkit-text-fill-color: var(--m3-onsurface) !important;
+  text-shadow: none !important;
+  font-size: 19px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.2px !important;
+}
+
+html.enco-android-app .popup__subtitle {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 11.5px !important;
+}
+
+html.enco-android-app .header-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  margin-left: auto;
+}
+
+html.enco-android-app #btn-toggle-report,
+html.enco-android-app #btn-toggle-history,
+html.enco-android-app .m3-header-theme-btn,
+html.enco-android-app .m3-header-settings-btn,
+html.enco-android-app .m3-header-notif-btn {
+  position: relative !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  border-radius: 12px !important;
+  background: rgba(15, 23, 42, 0.65) !important;
+  border: 1px solid rgba(56, 189, 248, 0.22) !important;
+  color: var(--m3-onsurface) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.22s ease, border-color 0.22s ease !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #btn-toggle-report,
+html.enco-android-app[data-m3-theme="Light"] #btn-toggle-history,
+html.enco-android-app[data-m3-theme="Light"] .m3-header-theme-btn,
+html.enco-android-app[data-m3-theme="Light"] .m3-header-settings-btn,
+html.enco-android-app[data-m3-theme="Light"] .m3-header-notif-btn {
+  background: var(--m3-surfacelowest) !important;
+  border-color: var(--m3-outlinevariant) !important;
+}
+
+/* Sembunyikan Log Riwayat & Laporan Status di halaman Menu Utama */
+html.enco-android-app.m3-on-home #btn-toggle-report,
+html.enco-android-app.m3-on-home #btn-toggle-history {
+  display: none !important;
+}
+
+html.enco-android-app .m3-subpage-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-left: auto !important;
+  flex-shrink: 0 !important;
+}
+
+@keyframes apkBellRing {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(18deg); }
+  24% { transform: rotate(-16deg); }
+  36% { transform: rotate(12deg); }
+  48% { transform: rotate(-10deg); }
+  60% { transform: rotate(6deg); }
+  72% { transform: rotate(-4deg); }
+  84% { transform: rotate(0deg); }
+}
+
+html.enco-android-app .m3-header-notif-btn.has-unread {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  color: #38bdf8 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-header-notif-btn.has-unread {
+  border-color: var(--m3-primary) !important;
+  color: var(--m3-primary) !important;
+}
+
+html.enco-android-app .m3-header-notif-btn.has-unread .m3-bell-svg {
+  transform-origin: 50% 4px !important;
+  animation: apkBellRing 1.6s ease-in-out infinite !important;
+}
+
+html.enco-android-app .m3-notif-badge {
+  position: absolute !important;
+  top: -4px !important;
+  right: -4px !important;
+  min-width: 17px !important;
+  height: 17px !important;
+  padding: 0 4px !important;
+  border-radius: 999px !important;
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  line-height: 17px !important;
+  text-align: center !important;
+  border: 1.5px solid #0b1222 !important;
+  pointer-events: none !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-notif-badge {
+  border-color: #ffffff !important;
+}
+
+/* When inside a subpage, keep subpage bar active cleanly */
+html.enco-android-app.m3-in-subpage .popup__header {
+  display: none !important;
+}
+
+/* ── 5. Subpage Navigation Top Bar ───────────────────────────────────────── */
+html.enco-android-app #subpage-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  padding: 6px 12px !important;
+  margin: 0 !important;
+  background: var(--m3-surface) !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  box-shadow: none !important;
+  flex-shrink: 0;
+}
+
+html.enco-android-app #subpage-bar[hidden] {
+  display: none !important;
+}
+
+html.enco-android-app #btn-back-to-menu {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--m3-onsurface) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer;
+}
+
+html.enco-android-app #btn-back-to-menu:active {
+  background: var(--m3-surfacehigh) !important;
+}
+
+html.enco-android-app #btn-back-to-menu span {
+  display: none !important;
+}
+
+html.enco-android-app #btn-back-to-menu svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+html.enco-android-app .subpage-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start !important;
+}
+
+html.enco-android-app #subpage-title {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.2px !important;
+  text-transform: none !important;
+  color: var(--m3-onsurface) !important;
+  background: none !important;
+  text-shadow: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: var(--m3-onsurface) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 6. Main Scroll Body ─────────────────────────────────────────────────── */
+html.enco-android-app .popup__body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 10px 16px 24px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  background: transparent !important;
+}
+
+html.enco-android-app .tab-panel {
+  padding: 6px 0 24px !important;
+  background: transparent !important;
+}
+
+html.enco-android-app .tab-panel[hidden] {
+  display: none !important;
+}
+
+/* ── 7. Extension-Aligned Soft Polished Beranda (#tab-home) ──────────────── */
+html.enco-android-app #tab-home {
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 12px !important;
+}
+
+html.enco-android-app #tab-home[hidden] {
+  display: none !important;
+}
+
+/* Soft glass Officer Card in extension top position */
+html.enco-android-app #enco-officer-bar {
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 18px !important;
+  padding: 11px 14px !important;
+  margin-bottom: 0 !important;
+  box-shadow: var(--m3-shadow-soft) !important;
+}
+
+html.enco-android-app #enco-officer-bar > div > div:first-child {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 13px !important;
+  background: var(--m3-primarycontainer) !important;
+  border: none !important;
+  color: var(--m3-onprimarycontainer) !important;
+}
+
+html.enco-android-app #enco-active-officer-name {
+  color: var(--m3-onsurface) !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app #enco-active-officer-role {
+  background: var(--m3-secondarycontainer) !important;
+  border: none !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  padding: 2px 9px !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app #enco-active-officer-puskesmas {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+}
+
+html.enco-android-app #btn-enco-logout-trigger {
+  width: 38px !important;
+  height: 38px !important;
+  background: var(--m3-errorcontainer) !important;
+  border: none !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border-radius: 12px !important;
+}
+
+html.enco-android-app .menu-dashboard-header {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding: 2px 4px 0 !important;
+}
+
+html.enco-android-app .menu-dashboard-header__tag {
+  color: var(--m3-primary) !important;
+  text-shadow: none !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+}
+
+html.enco-android-app .menu-dashboard-header__subtitle {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 12.5px !important;
+}
+
+/* Soft, Spacious 2-Column Extension Grid */
+html.enco-android-app .menu-dashboard-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile {
+  width: 100% !important;
+  min-height: 94px !important;
+  padding: 13px 14px !important;
+  border-radius: 20px !important;
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  box-shadow: var(--m3-shadow-soft) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  text-align: left !important;
+  transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), filter 0.16s ease;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile::before {
+  display: none !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile:active {
+  transform: scale(0.97);
+  filter: brightness(1.06);
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] {
+  background: var(--m3-primarycontainer) !important;
+  border-color: transparent !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__icon-wrap {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__icon-wrap svg {
+  color: var(--m3-onprimary) !important;
+  stroke: var(--m3-onprimary) !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__title,
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__desc {
+  color: var(--m3-onprimarycontainer) !important;
+}
+
+/* Soft Glassmorphic Extension Dark Colors (Default) */
+html.enco-android-app:not([data-m3-theme="Light"]) #enco-officer-bar {
+  background: linear-gradient(145deg, rgba(22, 34, 58, 0.92), rgba(15, 23, 42, 0.90)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.22) !important;
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile {
+  background: linear-gradient(145deg, rgba(22, 35, 62, 0.90) 0%, rgba(15, 23, 42, 0.88) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.18) !important;
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile .metro-tile__icon-wrap {
+  background: rgba(56, 189, 248, 0.14) !important;
+  border: none !important;
+  color: #38BDF8 !important;
+}
+
+/* Subtle category icon tinting so cards feel lively and distinct without harshness */
+html.enco-android-app:not([data-m3-theme="Light"]) .metro-tile[data-tab="tatalaksana-lanjutan"] .metro-tile__icon-wrap {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #34D399 !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .metro-tile[data-tab="pelayanan-instan"] .metro-tile__icon-wrap {
+  background: rgba(14, 165, 233, 0.18) !important;
+  color: #7DD3FC !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .metro-tile[data-tab="otomasi"] .metro-tile__icon-wrap {
+  background: rgba(34, 211, 238, 0.16) !important;
+  color: #22D3EE !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .metro-tile[data-tab="rapihkan-data"] .metro-tile__icon-wrap {
+  background: rgba(99, 102, 241, 0.18) !important;
+  color: #A5B4FC !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .metro-tile[data-tab="pengaturan"] .metro-tile__icon-wrap {
+  background: rgba(148, 163, 184, 0.16) !important;
+  color: #CBD5E1 !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] {
+  background: linear-gradient(140deg, rgba(14, 165, 233, 0.28) 0%, rgba(16, 185, 129, 0.15) 55%, rgba(15, 23, 42, 0.86) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.34) !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__icon-wrap {
+  background: linear-gradient(135deg, #0EA5E9, #0D9488) !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 14px rgba(14, 165, 233, 0.28) !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__icon-wrap svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__title {
+  color: #F8FAFC !important;
+}
+
+html.enco-android-app:not([data-m3-theme="Light"]) .menu-dashboard-grid .metro-tile[data-tab="daftar-layani"] .metro-tile__desc {
+  color: #CBD5E1 !important;
+}
+
+/* Pengaturan dipindah ke ikon gear header (kiri tombol tema), Scan Hasil Valid dihilangkan */
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="pengaturan"],
+html.enco-android-app .menu-dashboard-grid .metro-tile[data-tab="scan-hasil"] {
+  display: none !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile .metro-tile__icon-wrap {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 13px !important;
+  background: var(--m3-secondarycontainer) !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  border: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile .metro-tile__icon-wrap svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile .metro-tile__content {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0;
+  width: 100%;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile .metro-tile__title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: var(--m3-onsurface) !important;
+  text-transform: none !important;
+  line-height: 1.25 !important;
+}
+
+html.enco-android-app .menu-dashboard-grid .metro-tile .metro-tile__desc {
+  font-size: 11.5px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  line-height: 1.3 !important;
+}
+
+/* Extension Bottom Site Link Footer */
+html.enco-android-app .popup__site-link {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 10px 16px calc(env(safe-area-inset-bottom, 4px) + 10px) !important;
+  background: transparent !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 11px !important;
+  flex-shrink: 0;
+}
+
+html.enco-android-app .popup__site-link .popup__version {
+  color: var(--m3-primary) !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app #settings-panel .field {
+  padding: 12px 14px !important;
+}
+
+/* ── 8. Material Design 3 Inputs, Buttons, Switches & Cards ────────────────── */
+html.enco-android-app .btn {
+  min-height: 40px !important;
+  padding: 8px 18px !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1px !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+  transition: transform 0.12s ease, filter 0.14s ease !important;
+}
+
+html.enco-android-app .btn--primary {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+  border: none !important;
+}
+
+html.enco-android-app .btn--secondary,
+html.enco-android-app .btn--subtle,
+html.enco-android-app .dl-btn-subtle {
+  background: var(--m3-secondarycontainer) !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .btn--outline,
+html.enco-android-app .dl-page-btn {
+  background: transparent !important;
+  color: var(--m3-primary) !important;
+  border: 1px solid var(--m3-outline) !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app .btn--danger,
+html.enco-android-app .dl-btn-danger-subtle {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+}
+
+/* Outlined M3 Inputs & Selects */
+html.enco-android-app .field,
+html.enco-android-app .dl-config-card,
+html.enco-android-app .card,
+html.enco-android-app .settings-group {
+  background: var(--m3-surfacelow) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 16px !important;
+  color: var(--m3-onsurface) !important;
+  box-shadow: none !important;
+}
+
+html.enco-android-app .field__label {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1px !important;
+  text-transform: none !important;
+}
+
+html.enco-android-app .field__input,
+html.enco-android-app .field__select,
+html.enco-android-app .form-select,
+html.enco-android-app input[type="text"]:not(#asik-login-code),
+html.enco-android-app input[type="password"],
+html.enco-android-app input[type="number"],
+html.enco-android-app input[type="date"],
+html.enco-android-app select {
+  min-height: 44px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--m3-outline) !important;
+  background: var(--m3-surfacelowest) !important;
+  color: var(--m3-onsurface) !important;
+  font-size: 13.5px !important;
+  padding: 8px 12px !important;
+}
+
+html.enco-android-app input:focus,
+html.enco-android-app select:focus {
+  outline: none !important;
+  border-color: var(--m3-primary) !important;
+  border-width: 2px !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] input[type="date"] {
+  color: var(--m3-onsurface) !important;
+  -webkit-text-fill-color: var(--m3-onsurface) !important;
+  color-scheme: light !important;
+}
+
+html.enco-android-app .dl-config-card {
+  padding: 14px !important;
+  gap: 10px !important;
+}
+
+html.enco-android-app .btn--primary:disabled,
+html.enco-android-app #dl-btn-start:disabled,
+html.enco-android-app #tl-btn-start:disabled,
+html.enco-android-app #rd-btn-process:disabled {
+  background: var(--m3-surfacehighest) !important;
+  color: var(--m3-onsurfacevariant) !important;
+  opacity: 0.8 !important;
+  border: none !important;
+}
+
+/* M3 52x32 Switches on checkboxes inside Settings / Fields */
+html.enco-android-app .field__toggle,
+html.enco-android-app #settings-panel input[type="checkbox"],
+html.enco-android-app #dl-dry-run {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 50px !important;
+  height: 30px !important;
+  min-width: 50px !important;
+  border-radius: 999px !important;
+  border: 2px solid var(--m3-outline) !important;
+  background: var(--m3-surfacehighest) !important;
+  position: relative !important;
+  cursor: pointer !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease !important;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+html.enco-android-app .field__toggle::after,
+html.enco-android-app #settings-panel input[type="checkbox"]::after,
+html.enco-android-app #dl-dry-run::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--m3-outline);
+  transform: translateY(-50%);
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1), width 0.18s ease, height 0.18s ease, background-color 0.18s ease;
+}
+
+html.enco-android-app .field__toggle:checked,
+html.enco-android-app #settings-panel input[type="checkbox"]:checked,
+html.enco-android-app #dl-dry-run:checked {
+  background: var(--m3-primary) !important;
+  border-color: var(--m3-primary) !important;
+}
+
+html.enco-android-app .field__toggle:checked::after,
+html.enco-android-app #settings-panel input[type="checkbox"]:checked::after,
+html.enco-android-app #dl-dry-run:checked::after {
+  width: 22px;
+  height: 22px;
+  background: var(--m3-onprimary);
+  transform: translate(18px, -50%);
+}
+
+/* M3 Extended FAB */
+html.enco-android-app #pendaftaran-fab,
+html.enco-android-app .fab-primary {
+  border-radius: 16px !important;
+  min-height: 52px !important;
+  padding: 0 20px !important;
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  border: none !important;
+  box-shadow: var(--m3-shadow-elevated) !important;
+}
+
+/* ── 9. Pengaturan: M3 Dual Theme Segmented Control ──────────────────────── */
+.m3-theme-card {
+  background: var(--m3-surfacelow);
+  border: 1px solid var(--m3-outlinevariant);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.m3-theme-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m3-theme-card__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m3-onsurface);
+}
+
+.m3-theme-card__desc {
+  font-size: 12px;
+  color: var(--m3-onsurfacevariant);
+}
+
+.m3-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--m3-outline);
+  overflow: hidden;
+  background: var(--m3-surface);
+}
+
+.m3-segmented__btn {
+  border: none;
+  background: transparent;
+  color: var(--m3-onsurface);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.m3-segmented__btn + .m3-segmented__btn {
+  border-left: 1px solid var(--m3-outline);
+}
+
+.m3-segmented__btn.is-active {
+  background: var(--m3-secondarycontainer);
+  color: var(--m3-onsecondarycontainer);
+}
+
+/* ── 10. One-Stop CKG, Stats Strip & Tab Content Overrides ───────────────── */
+html.enco-android-app .dl-stats-strip {
+  background: var(--m3-surfacecontainer) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 16px !important;
+  padding: 12px 6px !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+}
+
+html.enco-android-app .dl-stat-cell {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 2px 4px !important;
+  text-align: center;
+}
+
+html.enco-android-app .dl-stat-cell + .dl-stat-cell {
+  border-left: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .dl-stat-label {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+}
+
+html.enco-android-app .dl-stat-val {
+  color: var(--m3-onsurface) !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app .dl-stat-val--blue { color: var(--m3-primary) !important; }
+html.enco-android-app .dl-stat-val--green { color: var(--m3-success) !important; }
+html.enco-android-app .dl-stat-val--red { color: var(--m3-error) !important; }
+
+/* Inline style harmonization inside tabs for Light & Dark legibility */
+html.enco-android-app #dl-setup-summary,
+html.enco-android-app #dl-status-msg,
+html.enco-android-app .field__toggle-label {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app #dl-btn-toggle-setup {
+  color: var(--m3-primary) !important;
+  border-color: var(--m3-outline) !important;
+}
+
+html.enco-android-app #dl-btn-download-template {
+  background: var(--m3-successcontainer) !important;
+  color: var(--m3-onsuccesscontainer) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+}
+
+html.enco-android-app #dl-btn-pick-excel,
+html.enco-android-app #dl-btn-fetch-bankot,
+html.enco-android-app #dl-btn-history,
+html.enco-android-app #tl-btn-upload-excel,
+html.enco-android-app #tl-btn-download-template,
+html.enco-android-app #tl-btn-scan,
+html.enco-android-app #btn-refresh-config {
+  color: var(--m3-onsecondarycontainer) !important;
+  background: var(--m3-secondarycontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app #dl-btn-start {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+}
+
+html.enco-android-app .dl-patient-list,
+html.enco-android-app .dl-history-list,
+html.enco-android-app .patient-list {
+  background: var(--m3-surfacelow) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+html.enco-android-app .dl-patient-item,
+html.enco-android-app .patient-item,
+html.enco-android-app .dl-history-list > li {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 0 !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .dl-patient-item:last-child,
+html.enco-android-app .patient-item:last-child,
+html.enco-android-app .dl-history-list > li:last-child {
+  border-bottom: none !important;
+}
+
+/* Override dark mode inline mode-cards, headers & session picker in subtabs */
+html.enco-android-app .pelayanan-mode-header {
+  padding: 4px 2px 12px !important;
+}
+
+html.enco-android-app .pelayanan-mode-header__tag {
+  color: var(--m3-primary) !important;
+  text-shadow: none !important;
+}
+
+html.enco-android-app .pelayanan-mode-header__title {
+  color: var(--m3-onsurface) !important;
+  text-shadow: none !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app .pelayanan-mode-header__subtitle {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 12.5px !important;
+}
+
+html.enco-android-app .pelayanan-mode-card {
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 18px !important;
+  color: var(--m3-onsurface) !important;
+  box-shadow: var(--m3-shadow-soft) !important;
+}
+
+html.enco-android-app .pelayanan-mode-card__title {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .pelayanan-mode-card__desc {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .pelayanan-mode-card__icon-wrap {
+  background: var(--m3-secondarycontainer) !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  border: none !important;
+  border-radius: 12px !important;
+}
+
+html.enco-android-app .pelayanan-mode-card__badge {
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app .pelayanan-mode-card__action {
+  color: var(--m3-primary) !important;
+  font-weight: 700 !important;
+}
+
+/* Session Picker Cards inside Pasien Instan / Pelayanan */
+html.enco-android-app .session-picker-divider {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .session-picker-divider::before,
+html.enco-android-app .session-picker-divider::after {
+  background: var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .session-picker-card,
+html.enco-android-app .session-picker-card--active {
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 18px !important;
+  padding: 14px !important;
+  color: var(--m3-onsurface) !important;
+  box-shadow: var(--m3-shadow-soft) !important;
+}
+
+html.enco-android-app .session-picker-card__badge {
+  background: var(--m3-successcontainer) !important;
+  color: var(--m3-onsuccesscontainer) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app .session-picker-card__time {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .session-picker-card__filename {
+  color: var(--m3-onsurface) !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app .session-stat-pill--success {
+  background: var(--m3-successcontainer) !important;
+  color: var(--m3-onsuccesscontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .session-stat-pill--warning {
+  background: var(--m3-warningcontainer) !important;
+  color: var(--m3-onwarningcontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .session-stat-pill--danger {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .session-stat-pill--info {
+  background: var(--m3-secondarycontainer) !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .btn-session-action--resume {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+}
+
+html.enco-android-app .btn-session-action--delete {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+  width: 40px !important;
+}
+
+html.enco-android-app #select-instan-older-sessions {
+  background: var(--m3-surfacelow) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outline) !important;
+  border-radius: 12px !important;
+}
+
+html.enco-android-app #tl-progress-wrap {
+  background: var(--m3-surfacecontainer) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  color: var(--m3-onsurface) !important;
+}
+
+/* Harmonize generic dark inline-styled panels when Light theme is active (hex + rgb normalized) */
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #f8fafc"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #e2e8f0"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #ffffff"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(248, 250, 252)"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(226, 232, 240)"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(255, 255, 255)"] {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #cbd5e1"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #94a3b8"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: #64748b"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(203, 213, 225)"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(148, 163, 184)"],
+html.enco-android-app[data-m3-theme="Light"] [style*="color: rgb(100, 116, 139)"] {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #btn-enco-web-submit,
+html.enco-android-app[data-m3-theme="Light"] #asik-login-submit,
+html.enco-android-app[data-m3-theme="Light"] #btn-enco-login-submit,
+html.enco-android-app[data-m3-theme="Light"] #dl-btn-start,
+html.enco-android-app[data-m3-theme="Light"] .m3-hero-cta {
+  color: #FFFFFF !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] [style*="background: rgba(15, 23, 42"],
+html.enco-android-app[data-m3-theme="Light"] [style*="background: rgba(11, 18, 34"],
+html.enco-android-app[data-m3-theme="Light"] [style*="background: rgba(30, 41, 59"],
+html.enco-android-app[data-m3-theme="Light"] [style*="background: #0f172a"],
+html.enco-android-app[data-m3-theme="Light"] [style*="background: #1e293b"] {
+  background: var(--m3-surfacelow) !important;
+  border-color: var(--m3-outlinevariant) !important;
+}
+
+/* ── 11. M3 Modal Bottom Sheets (Sesi ASIK, ASIK Login, Officer, Bankot) ── */
+.m3-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10040;
+  background: var(--m3-scrim);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.m3-sheet-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.m3-sheet {
+  width: 100%;
+  max-width: 540px;
+  max-height: 86vh;
+  overflow-y: auto;
+  background: var(--m3-surfacelow);
+  color: var(--m3-onsurface);
+  border-radius: 28px 28px 0 0;
+  padding: 12px 18px calc(env(safe-area-inset-bottom, 16px) + 20px);
+  box-shadow: var(--m3-shadow-elevated);
+  transform: translateY(24px);
+  transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.m3-sheet-backdrop.is-open .m3-sheet {
+  transform: translateY(0);
+}
+
+.m3-sheet__handle {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--m3-outlinevariant);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+.m3-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.m3-sheet__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--m3-onsurface);
+  margin: 0;
+}
+
+.m3-sheet__close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: none;
+  background: var(--m3-surfacecontainer);
+  color: var(--m3-onsurfacevariant);
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hide Ping monitor box as requested; keep Session Heartbeat HUD compact on top */
+html.enco-android-app #ping-monitor-box {
+  display: none !important;
+}
+
+html.enco-android-app .ping-card {
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 10px !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .ping-card__name {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .ping-card__ip,
+html.enco-android-app .ping-card__latency {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app #btn-refresh-ping,
+html.enco-android-app #btn-ping-session-hud {
+  background: var(--m3-surfacecontainer) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  color: var(--m3-onsurface) !important;
+  border-radius: 8px !important;
+}
+
+html.enco-android-app #session-heartbeat-hud {
+  background: rgba(15, 23, 42, 0.88) !important;
+  border: 1px solid rgba(56, 189, 248, 0.22) !important;
+  border-radius: 14px !important;
+  padding: 8px 13px !important;
+  margin: 10px 16px 2px !important;
+  width: calc(100% - 32px) !important;
+  min-height: 0 !important;
+  color: var(--m3-onsurface) !important;
+  flex-shrink: 0;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #session-heartbeat-hud {
+  background: var(--m3-surfacelowest) !important;
+  border-color: var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .session-heartbeat__title {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .session-heartbeat__text,
+html.enco-android-app .session-heartbeat__time {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app #btn-login-asik-hud {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 4px 12px !important;
+  font-size: 11px !important;
+}
+
+html.enco-android-app #btn-logout-asik-hud {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+}
+
+/* Native Bottom Sheet anchoring for existing modals (#asik-login-screen, #enco-login-screen, #modal-ckgbankot-picker) */
+html.enco-android-app #asik-login-screen,
+html.enco-android-app #enco-login-screen.enco-officer-modal,
+html.enco-android-app #modal-ckgbankot-picker {
+  background: var(--m3-scrim) !important;
+  backdrop-filter: none !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+html.enco-android-app #asik-login-screen > div,
+html.enco-android-app #enco-login-screen .enco-officer-popup-card,
+html.enco-android-app #modal-ckgbankot-picker > div {
+  width: 100% !important;
+  max-width: 540px !important;
+  max-height: 88vh !important;
+  border-radius: 28px 28px 0 0 !important;
+  background: var(--m3-surfacelow) !important;
+  border: none !important;
+  color: var(--m3-onsurface) !important;
+  padding: 18px 18px calc(env(safe-area-inset-bottom, 16px) + 22px) !important;
+  box-shadow: var(--m3-shadow-elevated) !important;
+}
+
+html.enco-android-app .enco-officer-list {
+  background: var(--m3-surface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  padding: 4px !important;
+}
+
+html.enco-android-app #enco-login-screen .enco-officer-item {
+  color: var(--m3-onsurface) !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 10px !important;
+  padding: 11px 12px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+html.enco-android-app #enco-login-screen .enco-officer-item:last-child {
+  border-bottom: none !important;
+}
+
+html.enco-android-app #enco-login-screen .enco-officer-item.is-selected {
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app #enco-login-screen .enco-officer-item *,
+html.enco-android-app #enco-login-screen .enco-officer-item.is-selected * {
+  color: inherit !important;
+}
+
+html.enco-android-app #enco-login-screen [style*="color: #6ee7b7"],
+html.enco-android-app #enco-login-screen [style*="color: rgb(110, 231, 183)"] {
+  color: var(--m3-primary) !important;
+}
+
+html.enco-android-app #btn-asik-login-close,
+html.enco-android-app #btn-back-to-portal,
+html.enco-android-app #btn-cancel-officer-modal {
+  background: var(--m3-surfacecontainer) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app #asik-login-submit,
+html.enco-android-app #btn-enco-login-submit {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  min-height: 44px !important;
+}
+
+html.enco-android-app #asik-login-logout {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+/* M3 Dialog Styling for Dynamic ENCO Alert/Confirm/Password Modal (#enco-custom-modal-overlay) */
+html.enco-android-app #enco-custom-modal-overlay {
+  background: var(--m3-scrim) !important;
+  backdrop-filter: none !important;
+  padding: 20px !important;
+  z-index: 100050 !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay > div {
+  max-width: 360px !important;
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 28px !important;
+  padding: 22px 20px !important;
+  color: var(--m3-onsurface) !important;
+  box-shadow: var(--m3-shadow-elevated) !important;
+  opacity: 1 !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay > div > div:first-child > div:nth-child(2) {
+  color: var(--m3-onsurface) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay > div > div:not(:first-child):not(:last-child),
+html.enco-android-app #enco-custom-modal-overlay > div > label {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay > div > div:first-child > div:first-child {
+  background: var(--m3-secondarycontainer) !important;
+  color: var(--m3-onsecondarycontainer) !important;
+  border: none !important;
+  border-radius: 12px !important;
+  width: 38px !important;
+  height: 38px !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay input {
+  background: var(--m3-surfacelow) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outline) !important;
+  border-radius: 12px !important;
+  height: 46px !important;
+  padding: 0 42px 0 14px !important;
+  font-size: 13.5px !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay button[style*="rgba(30, 41, 59"] {
+  background: var(--m3-surfacecontainer) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+  padding: 8px 18px !important;
+}
+
+html.enco-android-app #enco-custom-modal-overlay button[style*="linear-gradient"] {
+  background: var(--m3-primary) !important;
+  color: var(--m3-onprimary) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+  padding: 8px 20px !important;
+}
+
+/* ── 12. Soft Elevated Neumorphic Login Screen (#enco-portal-screen) ─────── */
+html.enco-android-app #enco-portal-screen,
+html.enco-android-app #enco-update-screen,
+html.enco-android-app .enco-login-screen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9990 !important;
+  background: linear-gradient(155deg, #EDF5FF 0%, var(--m3-surface) 48%, #E4F4F0 100%) !important;
+  padding: calc(env(safe-area-inset-top, 16px) + 24px) 22px calc(env(safe-area-inset-bottom, 16px) + 24px) !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] #enco-portal-screen,
+html.enco-android-app[data-m3-theme="Dark"] .enco-login-screen {
+  background: linear-gradient(160deg, #0D182D 0%, #090D16 55%, #0B1930 100%) !important;
+}
+
+html.enco-android-app .enco-login-screen::before,
+html.enco-android-app #enco-portal-screen::before {
+  display: none !important;
+}
+
+/* Subtle decorative orbs in screen corners */
+.m3-login-bg-shapes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.m3-login-orb {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.85), rgba(159, 242, 220, 0.28));
+  box-shadow: 0 18px 40px rgba(0, 107, 88, 0.08);
+}
+
+html.enco-android-app[data-m3-theme="Dark"] .m3-login-orb {
+  border-color: rgba(56, 189, 248, 0.22);
+  background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.18), rgba(2, 132, 199, 0.06));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.m3-login-orb--tl { width: 220px; height: 220px; top: -90px; left: -95px; }
+.m3-login-orb--mr { width: 110px; height: 110px; top: 150px; right: -55px; }
+.m3-login-orb--bl { width: 190px; height: 190px; bottom: -105px; left: -55px; }
+.m3-login-orb--br { width: 185px; height: 185px; bottom: -65px; right: -80px; }
+
+/* Top-right quick Theme Switch button */
+.m3-login-theme-btn {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 14px) + 14px);
+  right: 18px;
+  z-index: 20;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: var(--m3-surfacelowest);
+  color: var(--m3-onsurface);
+  box-shadow: 0 8px 20px rgba(0, 32, 25, 0.10);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] .m3-login-theme-btn {
+  border-color: var(--m3-outlinevariant);
+  background: var(--m3-surfacecontainer);
+  color: var(--m3-primary);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-container {
+  position: relative;
+  z-index: 2;
+  max-width: 390px !important;
+  width: 100% !important;
+  gap: 18px !important;
+}
+
+/* Centered Hero Squircle Logo & Bold Title */
+.m3-login-hero {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  gap: 0 !important;
+  padding: 0 !important;
+}
+
+.m3-login-hero__squircle {
+  width: 92px;
+  height: 92px;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #FFFFFF, #EAF3F0);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 16px 36px rgba(0, 60, 48, 0.12), inset 0 2px 6px rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] .m3-login-hero__squircle {
+  background: linear-gradient(145deg, #162542, #0F172A);
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.m3-login-hero__icon {
+  width: 66px;
+  height: 66px;
+  border-radius: 19px;
+  object-fit: cover;
+  display: block;
+}
+
+.m3-login-hero__title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--m3-onsurface);
+  line-height: 1.15;
+}
+
+.m3-login-hero__subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  color: var(--m3-onsurfacevariant);
+}
+
+/* Frameless Elevated Canvas Form (matches Soft UI Login reference) */
+html.enco-android-app #enco-portal-screen .enco-login-card {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 4px 2px !important;
+  box-shadow: none !important;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-card > div:first-child {
+  display: none !important;
+}
+
+html.enco-android-app #enco-web-login-form .enco-login-label,
+html.enco-android-app #enco-login-form .enco-login-label {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding-left: 4px;
+}
+
+html.enco-android-app .enco-login-input-wrap .enco-login-input-icon {
+  color: var(--m3-onsurfacevariant) !important;
+  left: 16px !important;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-input-wrap input.enco-login-input,
+html.enco-android-app #enco-login-screen .enco-login-input-wrap input.enco-login-input {
+  padding: 12px 16px 12px 44px !important;
+  height: 52px !important;
+  min-height: 52px !important;
+  border-radius: 18px !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.9) !important;
+  background: rgba(255, 255, 255, 0.86) !important;
+  box-shadow: 0 8px 20px rgba(0, 48, 38, 0.06), inset 0 1px 2px rgba(255, 255, 255, 0.9) !important;
+  font-size: 14px !important;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] #enco-portal-screen .enco-login-input-wrap input.enco-login-input,
+html.enco-android-app[data-m3-theme="Dark"] #enco-login-screen .enco-login-input-wrap input.enco-login-input {
+  border-color: var(--m3-outlinevariant) !important;
+  background: var(--m3-surfacecontainer) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-input-wrap input[type="password"].enco-login-input,
+html.enco-android-app #enco-login-screen .enco-login-input-wrap input[type="password"].enco-login-input {
+  padding-right: 46px !important;
+}
+
+html.enco-android-app #enco-bankot-hint {
+  background: rgba(159, 242, 220, 0.45) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  border: 1px solid rgba(0, 107, 88, 0.14) !important;
+  border-radius: 14px !important;
+  padding: 10px 13px !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] #enco-bankot-hint {
+  background: rgba(0, 75, 117, 0.45) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  border-color: rgba(56, 189, 248, 0.25) !important;
+}
+
+.m3-login-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px;
+}
+
+html.enco-android-app #enco-web-remember-wrap {
+  color: var(--m3-onsurface) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+.m3-login-register-link {
+  color: var(--m3-primary) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+}
+
+html.enco-android-app #btn-enco-web-submit {
+  position: relative;
+  height: 54px !important;
+  min-height: 54px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #007963 0%, #0EA594 100%) !important;
+  color: #FFFFFF !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 14px 28px rgba(0, 107, 88, 0.28) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 54px !important;
+}
+
+html.enco-android-app[data-m3-theme="Dark"] #btn-enco-web-submit {
+  background: linear-gradient(135deg, #0284C7 0%, #38BDF8 100%) !important;
+  color: #002338 !important;
+  box-shadow: 0 14px 30px rgba(2, 132, 199, 0.35) !important;
+}
+
+.m3-btn-arrow-pill {
+  display: none;
+}
+
+html.enco-android-app #btn-enco-web-submit::after {
+  content: "→";
+  position: absolute;
+  right: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-footer {
+  padding-top: 12px !important;
+  justify-content: center !important;
+  gap: 16px !important;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-footer a {
+  color: var(--m3-primary) !important;
+}
+
+html.enco-android-app #enco-portal-screen .enco-login-author {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+/* ── 13. Popup Modals for History & Report (M3 Pop-up Cards) ──────────────── */
+html.enco-android-app #history-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10025 !important;
+  background: rgba(4, 8, 18, 0.76) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: opacity 0.2s ease !important;
+}
+
+html.enco-android-app #history-sidebar[hidden],
+html.enco-android-app #report-sidebar[hidden],
+html.enco-android-app #history-backdrop[hidden] {
+  display: none !important;
+}
+
+html.enco-android-app #history-sidebar,
+html.enco-android-app #report-sidebar {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(92vw, 430px) !important;
+  max-width: 92vw !important;
+  height: auto !important;
+  max-height: 84vh !important;
+  min-height: 260px !important;
+  margin: 0 !important;
+  z-index: 10030 !important;
+  background: var(--m3-surface) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.56) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  transform: translate3d(-50%, -47%, 0) scale(0.94) !important;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  will-change: transform, opacity;
+}
+
+html.enco-android-app #history-nav-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  width: 100% !important;
+  background: var(--m3-surfacelow) !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .history-sidebar__list,
+html.enco-android-app .report-sidebar__list {
+  flex: 1 1 auto !important;
+  min-height: 120px !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+}
+
+html.enco-android-app .history-sidebar__empty,
+html.enco-android-app .report-sidebar__empty {
+  min-height: 170px !important;
+}
+
+html.enco-android-app .history-sidebar__header,
+html.enco-android-app .report-sidebar__header {
+  background: var(--m3-surface) !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  min-height: 56px !important;
+  padding: 10px 14px !important;
+}
+
+html.enco-android-app .history-sidebar__title,
+html.enco-android-app .report-sidebar__title {
+  color: var(--m3-onsurface) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1.2 !important;
+  text-transform: none !important;
+}
+
+html.enco-android-app .history-sidebar__subtitle,
+html.enco-android-app .report-sidebar__subtitle {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .history-sidebar__subbar,
+html.enco-android-app .report-sidebar__subbar {
+  background: var(--m3-surfacelow) !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .report-nav-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+html.enco-android-app .report-nav-tab {
+  border: none !important;
+  border-bottom: 3px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--m3-onsurfacevariant) !important;
+  font-weight: 600 !important;
+  padding: 10px 6px !important;
+}
+
+html.enco-android-app .report-nav-tab--active {
+  color: var(--m3-primary) !important;
+  border-bottom-color: var(--m3-primary) !important;
+  background: transparent !important;
+}
+
+html.enco-android-app .report-metrics-grid {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 10px 12px 6px !important;
+  gap: 6px !important;
+}
+
+html.enco-android-app .report-metric-card {
+  background: var(--m3-surfacelow) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  padding: 8px 4px !important;
+}
+
+html.enco-android-app .report-metric-card + .report-metric-card {
+  border-left: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .report-metric-val {
+  color: var(--m3-onsurface) !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+}
+
+html.enco-android-app .report-metric-card--success .report-metric-val { color: #10b981 !important; }
+html.enco-android-app .report-metric-card--error .report-metric-val { color: #ef4444 !important; }
+html.enco-android-app .report-metric-card--warning .report-metric-val { color: #f59e0b !important; }
+html.enco-android-app .report-metric-card--total .report-metric-val { color: var(--m3-primary) !important; }
+
+html.enco-android-app .report-metric-label {
+  color: var(--m3-onsurfacevariant) !important;
+  font-size: 9px !important;
+  letter-spacing: 0.02em !important;
+}
+
+html.enco-android-app .history-sidebar__action-btn,
+html.enco-android-app .report-sidebar__action-btn {
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  background: var(--m3-surfacecontainer) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 999px !important;
+}
+
+html.enco-android-app .history-sidebar__action-btn--danger,
+html.enco-android-app .report-sidebar__action-btn--danger {
+  color: #f87171 !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+}
+
+html.enco-android-app .history-card__btn-delete {
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.28) !important;
+  color: #f87171 !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .report-filter-bar {
+  background: transparent !important;
+  border-bottom: none !important;
+  padding: 4px 12px 6px !important;
+  gap: 8px !important;
+}
+
+html.enco-android-app .report-date-filter-bar {
+  display: grid !important;
+  grid-template-columns: 0.92fr 0.88fr 1.3fr 34px !important;
+  gap: 6px !important;
+  align-items: center !important;
+  background: var(--m3-surfacelow) !important;
+  border-top: 1px solid var(--m3-outlinevariant) !important;
+  border-bottom: 1px solid var(--m3-outlinevariant) !important;
+  padding: 7px 12px !important;
+}
+
+html.enco-android-app .report-date-filter-item {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+html.enco-android-app .report-search-wrap {
+  position: relative !important;
+}
+
+html.enco-android-app #report-sidebar .report-search-icon {
+  left: 13px !important;
+  width: 14px !important;
+  height: 14px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  z-index: 2 !important;
+}
+
+html.enco-android-app #report-sidebar #report-search-input {
+  padding: 0 34px 0 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  font-size: 12.5px !important;
+  border-radius: 12px !important;
+  background: var(--m3-surfacelowest) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .report-chip {
+  background: var(--m3-surfacelowest) !important;
+  color: var(--m3-onsurfacevariant) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+  font-size: 11px !important;
+  padding: 5px 11px !important;
+}
+
+html.enco-android-app .report-chip--active {
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  border-color: transparent !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app #report-sidebar .report-date-filter-label {
+  display: none !important;
+}
+
+html.enco-android-app #report-sidebar .report-date-select,
+html.enco-android-app #report-sidebar .report-date-input {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  border-radius: 10px !important;
+  background: var(--m3-surfacelowest) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app .report-date-reset-btn {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+  border: none !important;
+}
+
+html.enco-android-app .report-card__name,
+html.enco-android-app .report-card__meta-nik {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .report-card .badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .report-card .badge--success {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #34d399 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+}
+
+html.enco-android-app .report-card .badge--danger {
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #f87171 !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+}
+
+html.enco-android-app .report-card .badge--warning {
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: #fbbf24 !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+}
+
+html.enco-android-app .report-card .badge--info {
+  background: rgba(56, 189, 248, 0.16) !important;
+  color: #38bdf8 !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+}
+
+html.enco-android-app .report-card .badge--neutral {
+  background: var(--m3-surfacecontainer) !important;
+  color: var(--m3-onsurfacevariant) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .report-card .badge--success {
+  color: #047857 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .report-card .badge--danger {
+  color: #b91c1c !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .report-card .badge--warning {
+  color: #b45309 !important;
+}
+
+/* Android Back Exit Confirmation Popup */
+html.enco-android-app .m3-exit-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 100060 !important;
+  background: rgba(4, 8, 18, 0.76) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+  animation: apkFadeIn 0.16s ease both !important;
+  transition: opacity 0.16s ease !important;
+}
+
+html.enco-android-app .m3-exit-overlay--closing {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html.enco-android-app .m3-exit-overlay--closing .m3-exit-card {
+  transform: scale(0.94) translate3d(0, 8px, 0) !important;
+  opacity: 0 !important;
+}
+
+html.enco-android-app .m3-exit-card {
+  width: min(90vw, 350px) !important;
+  background: var(--m3-surface) !important;
+  color: var(--m3-onsurface) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 24px !important;
+  padding: 18px !important;
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.56) !important;
+  animation: apkDialogScale 0.22s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  transition: transform 0.16s ease, opacity 0.16s ease !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  will-change: transform, opacity;
+}
+
+html.enco-android-app .m3-exit-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+html.enco-android-app .m3-exit-icon {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 12px !important;
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .m3-exit-title {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--m3-onsurface) !important;
+  line-height: 1.25 !important;
+}
+
+html.enco-android-app .m3-exit-options {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+
+html.enco-android-app .m3-exit-opt {
+  width: 100% !important;
+  text-align: left !important;
+  padding: 12px 14px !important;
+  border-radius: 16px !important;
+  background: var(--m3-surfacecontainer) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  color: var(--m3-onsurface) !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px !important;
+  cursor: pointer !important;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease !important;
+}
+
+html.enco-android-app #btn-perms-done {
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+html.enco-android-app .m3-exit-opt__icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  background: rgba(148, 163, 184, 0.16) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .m3-exit-opt--danger .m3-exit-opt__icon {
+  background: rgba(239, 68, 68, 0.18) !important;
+}
+
+html.enco-android-app .m3-exit-opt--primary .m3-exit-opt__icon {
+  background: rgba(56, 189, 248, 0.18) !important;
+}
+
+html.enco-android-app .m3-exit-opt:active:not(:disabled) {
+  transform: scale(0.97) !important;
+}
+
+html.enco-android-app .m3-exit-opt:disabled {
+  opacity: 0.65 !important;
+}
+
+html.enco-android-app .m3-exit-opt--danger {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.38) !important;
+  color: #fca5a5 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-exit-opt--danger {
+  background: var(--m3-errorcontainer) !important;
+  border-color: rgba(185, 28, 28, 0.28) !important;
+  color: var(--m3-onerrorcontainer) !important;
+}
+
+html.enco-android-app .m3-exit-opt--primary {
+  background: var(--m3-primarycontainer) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  color: var(--m3-onprimarycontainer) !important;
+}
+
+html.enco-android-app .m3-exit-opt__title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+}
+
+html.enco-android-app .m3-exit-footer {
+  display: flex !important;
+  justify-content: flex-end !important;
+}
+
+html.enco-android-app .m3-exit-cancel {
+  background: transparent !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  color: var(--m3-onsurfacevariant) !important;
+  border-radius: 999px !important;
+  padding: 8px 18px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: transform 0.12s ease !important;
+}
+
+html.enco-android-app .m3-exit-cancel:active {
+  transform: scale(0.96) !important;
+}
+
+/* Android R2 Update Confirmation Modal */
+html.enco-android-app #enco-r2-update-overlay {
+  z-index: 1000010 !important;
+}
+
+html.enco-android-app .m3-r2-update-card {
+  width: min(92vw, 380px) !important;
+  gap: 12px !important;
+}
+
+html.enco-android-app .m3-r2-version-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-top: 4px !important;
+  padding: 2px 9px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  background: var(--m3-primarycontainer) !important;
+  color: var(--m3-onprimarycontainer) !important;
+}
+
+html.enco-android-app .m3-r2-changelog {
+  background: var(--m3-surfacelow) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
+  max-height: 160px !important;
+  overflow-y: auto !important;
+}
+
+html.enco-android-app .m3-r2-changelog__label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: var(--m3-onsurfacevariant) !important;
+  margin-bottom: 5px !important;
+}
+
+html.enco-android-app .m3-r2-changelog__list {
+  margin: 0 !important;
+  padding-left: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .m3-r2-progress {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+html.enco-android-app .m3-r2-progress[hidden],
+html.enco-android-app .m3-r2-error[hidden],
+html.enco-android-app #btn-r2-accept-update[hidden],
+html.enco-android-app #btn-r2-install-ready[hidden] {
+  display: none !important;
+}
+
+html.enco-android-app .m3-r2-progress__bar {
+  width: 100% !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: var(--m3-surfacecontainer) !important;
+  overflow: hidden !important;
+}
+
+html.enco-android-app .m3-r2-progress__fill {
+  height: 100% !important;
+  border-radius: 999px !important;
+  background: var(--m3-primary) !important;
+  transition: width 0.16s ease !important;
+}
+
+html.enco-android-app .m3-r2-progress__text {
+  font-size: 11.5px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  text-align: center !important;
+}
+
+html.enco-android-app .m3-r2-error {
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+  color: #fca5a5 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-r2-error {
+  background: var(--m3-errorcontainer) !important;
+  color: var(--m3-onerrorcontainer) !important;
+}
+
+html.enco-android-app .report-card__meta-row,
+html.enco-android-app .report-card__num {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .report-sidebar__empty {
+  min-height: 130px !important;
+  padding: 18px 16px !important;
+}
+
+html.enco-android-app .report-empty-title,
+html.enco-android-app .history-empty-title {
+  color: var(--m3-onsurface) !important;
+  text-shadow: none !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app .report-empty-desc,
+html.enco-android-app .history-empty-desc {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .report-card,
+html.enco-android-app .history-card {
+  background: var(--m3-surfacelowest) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app #report-header-time,
+html.enco-android-app .history-sidebar__menu-label {
+  color: var(--m3-primary) !important;
+}
+
+html.enco-android-app .history-sidebar__footer,
+html.enco-android-app .report-sidebar__footer {
+  display: none !important;
+}
+
+/* ── 14. Smooth Page, Drawer, Modal & Tactile Animations (60fps Compositor) ── */
+html.enco-android-app * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.enco-android-app button,
+html.enco-android-app .metro-tile,
+html.enco-android-app .pelayanan-mode-card,
+html.enco-android-app .report-nav-tab,
+html.enco-android-app .report-chip {
+  touch-action: manipulation;
+}
+
+html.enco-android-app .popup__content,
+html.enco-android-app .history-sidebar__list,
+html.enco-android-app .report-sidebar__list {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@keyframes apkFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes apkPageSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkHomeReturnIn {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkTileRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes apkSubbarEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkFadeRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkDrawerSlideIn {
+  from {
+    opacity: 0.4;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkSheetRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apkDialogScale {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+/* Smooth theme cross-fade without heavy filter transitions */
+html.enco-android-app #main-screen,
+html.enco-android-app #enco-portal-screen,
+html.enco-android-app .popup__header,
+html.enco-android-app #enco-officer-bar {
+  transition:
+    background-color 0.24s ease,
+    color 0.2s ease,
+    border-color 0.2s ease !important;
+}
+
+html.enco-android-app .metro-tile {
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease !important;
+}
+
+/* Tab & subpage transitions */
+html.enco-android-app .tab-panel:not([hidden]) {
+  animation: apkPageSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+html.enco-android-app #tab-home:not([hidden]) {
+  animation: apkHomeReturnIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile {
+  animation: apkTileRise 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(1) { animation-delay: 0ms; }
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(2) { animation-delay: 22ms; }
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(3) { animation-delay: 44ms; }
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(4) { animation-delay: 66ms; }
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(5) { animation-delay: 88ms; }
+html.enco-android-app #tab-home:not([hidden]) .menu-dashboard-grid .metro-tile:nth-child(6) { animation-delay: 110ms; }
+
+html.enco-android-app #subpage-bar:not([hidden]) {
+  animation: apkSubbarEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.enco-android-app #dl-history-drawer[style*="flex"],
+html.enco-android-app .pelayanan-mode-card {
+  animation: apkFadeRise 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes apkPopupPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, -46%, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+}
+
+/* Report & History pop-up modal smooth scale-in */
+html.enco-android-app #report-sidebar.report-sidebar--open,
+html.enco-android-app #history-sidebar.history-sidebar--open {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translate3d(-50%, -50%, 0) scale(1) !important;
+  animation: apkPopupPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+
+/* Bottom sheets & dialogs */
+html.enco-android-app #asik-login-screen > div,
+html.enco-android-app #enco-login-screen .enco-officer-popup-card,
+html.enco-android-app #modal-ckgbankot-picker > div {
+  animation: apkSheetRise 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.enco-android-app #enco-custom-modal-overlay > div {
+  animation: apkDialogScale 0.2s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+
+/* Tactile button & card press animations */
+html.enco-android-app .m3-header-settings-btn:active svg {
+  transform: rotate(38deg) scale(0.92);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.enco-android-app .m3-header-theme-btn:active,
+html.enco-android-app #btn-toggle-report:active,
+html.enco-android-app #btn-toggle-history:active,
+html.enco-android-app #btn-enco-logout-trigger:active,
+html.enco-android-app #btn-back-to-menu:active,
+html.enco-android-app .btn:active:not(:disabled),
+html.enco-android-app .metro-tile:active,
+html.enco-android-app .pelayanan-mode-card:active {
+  transform: scale(0.965) !important;
+}
+
+/* ── 15. Sticky Action Footer (#btn-footer) untuk Menu Pasien & Pelayanan ── */
+html.enco-android-app #btn-footer[hidden],
+html.enco-android-app #btn-footer:empty,
+html.enco-android-app .popup__footer[hidden],
+html.enco-android-app .popup__footer:empty {
+  display: none !important;
+}
+
+html.enco-android-app #btn-footer:not([hidden]):not(:empty),
+html.enco-android-app .popup__footer:not([hidden]):not(:empty) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  padding: 10px 14px !important;
+  background: var(--m3-surfacelow) !important;
+  border-top: 1px solid var(--m3-outlinevariant) !important;
+  backdrop-filter: none !important;
+  flex-shrink: 0 !important;
+  z-index: 12 !important;
+  animation: apkFadeRise 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.enco-android-app .btn--warning {
+  background: rgba(245, 158, 11, 0.18) !important;
+  border: 1px solid rgba(251, 191, 36, 0.45) !important;
+  color: #fde68a !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .btn--warning {
+  background: #fef3c7 !important;
+  border: 1px solid #f59e0b !important;
+  color: #92400e !important;
+}
+
+html.enco-android-app .btn--cloud {
+  background: rgba(14, 165, 233, 0.18) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  color: #7dd3fc !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .btn--cloud {
+  background: #e0f2fe !important;
+  border: 1px solid #0284c7 !important;
+  color: #0369a1 !important;
+}
+
+html.enco-android-app #pelayanan-btn-row:not([hidden]) {
+  gap: 8px !important;
+}
+
+html.enco-android-app #pelayanan-btn-row > .field .btn,
+html.enco-android-app #pelayanan-btn-row .btn--fetch {
+  min-height: 42px !important;
+  height: 42px !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.1px !important;
+  font-family: inherit !important;
+}
+
+html.enco-android-app #pelayanan-btn-row > .field:has(.btn--reset):not([hidden]),
+html.enco-android-app #pelayanan-btn-row .btn--reset {
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+}
+
+html.enco-android-app #pelayanan-instan-footer-row .btn,
+html.enco-android-app #pelayanan-instan-excel-footer-row .btn {
+  min-height: 42px !important;
+  border-radius: 999px !important;
+  font-size: 12.5px !important;
+}
+
+html.enco-android-app #dl-delay,
+html.enco-android-app #dl-concurrent,
+html.enco-android-app #tl-delay,
+html.enco-android-app #tl-concurrent {
+  padding: 6px 8px !important;
+  text-align: center !important;
+}
+
+html.enco-android-app #pelayanan-instan-footer-row .instan-concurrent-input {
+  width: 64px !important;
+  min-width: 64px !important;
+  max-width: 64px !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 4px 6px !important;
+  border-radius: 12px !important;
+  text-align: center !important;
+  font-weight: 700 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #pelayanan-instan-excel-footer-row .btn-download-template-instan {
+  background: #d1fae5 !important;
+  border: 1px solid #10b981 !important;
+  color: #065f46 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] #pelayanan-instan-excel-footer-row .btn--primary,
+html.enco-android-app[data-m3-theme="Light"] #pelayanan-instan-footer-row #btn-start-instan,
+html.enco-android-app[data-m3-theme="Light"] #pelayanan-btn-row .btn--primary {
+  color: #ffffff !important;
+}
+
+/* ── 16. Popup Notifikasi Pengumuman & Dialog Izin Awal APK ──────────────── */
+html.enco-android-app #enco-notif-overlay,
+html.enco-android-app #enco-perms-overlay,
+html.enco-android-app #enco-about-overlay {
+  z-index: 1000015 !important;
+}
+
+html.enco-android-app .enco-about-card {
+  width: min(92vw, 370px) !important;
+  gap: 12px !important;
+  background: var(--m3-surface) !important;
+  border-color: var(--m3-outlinevariant) !important;
+  border-radius: 24px !important;
+  padding: 18px !important;
+}
+
+html.enco-android-app .enco-about-desc,
+html.enco-android-app .enco-about-meta {
+  background: var(--m3-surfacelow) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  padding: 11px 13px !important;
+}
+
+html.enco-android-app .enco-about-row__lbl {
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .enco-about-row__val {
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .enco-about-link {
+  color: var(--m3-primary) !important;
+}
+
+html.enco-android-app .enco-about-dismiss {
+  background: var(--m3-primarycontainer) !important;
+  border: none !important;
+  color: var(--m3-onprimarycontainer) !important;
+  padding: 9px 20px !important;
+}
+
+html.enco-android-app .m3-notif-card {
+  width: min(92vw, 390px) !important;
+  max-height: 76vh !important;
+  gap: 12px !important;
+}
+
+html.enco-android-app .m3-notif-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+html.enco-android-app .m3-notif-header__left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 11px !important;
+}
+
+html.enco-android-app .m3-notif-subtitle {
+  margin: 2px 0 0 !important;
+  font-size: 11.5px !important;
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .m3-notif-close {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  background: transparent !important;
+  color: var(--m3-onsurfacevariant) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .m3-notif-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 9px !important;
+  overflow-y: auto !important;
+  max-height: 52vh !important;
+  padding-right: 2px !important;
+}
+
+html.enco-android-app .m3-notif-empty {
+  padding: 26px 14px !important;
+  text-align: center !important;
+  font-size: 12.5px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  background: rgba(15, 23, 42, 0.4) !important;
+  border: 1px dashed var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-notif-empty {
+  background: var(--m3-surfacecontainer) !important;
+}
+
+html.enco-android-app .m3-notif-item {
+  background: rgba(15, 23, 42, 0.58) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+  border-radius: 14px !important;
+  padding: 12px 13px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+html.enco-android-app .m3-notif-item.is-new {
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  background: rgba(14, 165, 233, 0.1) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-notif-item {
+  background: var(--m3-surfacecontainer) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-notif-item.is-new {
+  background: #e0f2fe !important;
+  border-color: rgba(2, 132, 199, 0.4) !important;
+}
+
+html.enco-android-app .m3-notif-item__meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+}
+
+html.enco-android-app .m3-notif-level {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  letter-spacing: 0.3px !important;
+}
+
+html.enco-android-app .m3-notif-level--info {
+  background: rgba(56, 189, 248, 0.2) !important;
+  color: #38bdf8 !important;
+}
+
+html.enco-android-app .m3-notif-level--warn {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #fbbf24 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-notif-level--info {
+  background: #bae6fd !important;
+  color: #0369a1 !important;
+}
+
+html.enco-android-app .m3-notif-new-tag {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  padding: 2px 6px !important;
+  border-radius: 999px !important;
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+html.enco-android-app .m3-notif-item__time {
+  margin-left: auto !important;
+  font-size: 10.5px !important;
+  color: var(--m3-onsurfacevariant) !important;
+}
+
+html.enco-android-app .m3-notif-item__title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .m3-notif-item__msg {
+  font-size: 12.2px !important;
+  line-height: 1.45 !important;
+  color: var(--m3-onsurfacevariant) !important;
+  white-space: pre-wrap !important;
+}
+
+html.enco-android-app .m3-perms-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+html.enco-android-app .m3-perm-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 11px 12px !important;
+  border-radius: 14px !important;
+  background: rgba(15, 23, 42, 0.55) !important;
+  border: 1px solid var(--m3-outlinevariant) !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-perm-row {
+  background: var(--m3-surfacecontainer) !important;
+}
+
+html.enco-android-app .m3-perm-row__title {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--m3-onsurface) !important;
+}
+
+html.enco-android-app .m3-perm-row__desc {
+  font-size: 11.2px !important;
+  color: var(--m3-onsurfacevariant) !important;
+  margin-top: 2px !important;
+}
+
+html.enco-android-app .m3-perm-badge {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  flex-shrink: 0 !important;
+}
+
+html.enco-android-app .m3-perm-badge.is-ok {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #34d399 !important;
+}
+
+html.enco-android-app .m3-perm-badge.is-pending {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #fbbf24 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-perm-badge.is-ok {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+}
+
+html.enco-android-app[data-m3-theme="Light"] .m3-perm-badge.is-pending {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+}

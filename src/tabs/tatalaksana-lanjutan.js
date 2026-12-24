@@ -4,7 +4,7 @@
  * Scan pasien "Selesai Pemeriksaan" berdasarkan rentang tanggal,
  * lalu mengisi & mengirim form Tatalaksana via API dengan aturan Excel opsional.
  */
-import { getLocalTodayIso } from "../services/dateUtils.js";
+import { getLocalTodayIso, formatIsoToDmy } from "../services/dateUtils.js";
 
 export function initTatalaksanaLanjutan() {
   const container = document.getElementById("tab-tatalaksana-lanjutan");
@@ -50,7 +50,11 @@ export function initTatalaksanaLanjutan() {
           <div class="dl-config-row" style="gap: 6px;">
             <div class="dl-config-col" style="flex: 0.9; min-width: 0;">
               <label class="field__label" for="tl-delay" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Jeda (dtk)</label>
-              <input type="number" id="tl-delay" class="field__input" min="0.5" max="10" step="0.5" value="1.0" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+              <select id="tl-delay" class="field__input" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+                <option value="0.5">0.5</option>
+                <option value="1" selected>1</option>
+                <option value="1.5">1.5</option>
+              </select>
             </div>
             <div class="dl-config-col" style="flex: 1.1; min-width: 0;">
               <label class="field__label" for="tl-limit" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Jml Dikerjakan</label>
@@ -58,7 +62,13 @@ export function initTatalaksanaLanjutan() {
             </div>
             <div class="dl-config-col" style="flex: 0.8; min-width: 0;">
               <label class="field__label" for="tl-concurrent" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Paralel</label>
-              <input type="number" id="tl-concurrent" class="field__input" min="1" max="5" step="1" value="1" title="Jumlah pasien diproses bersamaan via API (1-5)" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+              <select id="tl-concurrent" class="field__input" title="Jumlah pasien diproses bersamaan via API (1-5)" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+              </select>
             </div>
           </div>
           <p class="field__hint" style="margin: 0; font-size: 10px; color: #94a3b8;">
@@ -67,7 +77,7 @@ export function initTatalaksanaLanjutan() {
 
           <!-- Template & Upload Excel Aturan -->
           <div style="display: flex; gap: 6px; align-items: center;">
-            <button id="tl-btn-download-template" class="btn dl-btn-subtle" type="button" style="flex: 1; min-width: 0; font-size: 10.5px; padding: 6px 8px; white-space: nowrap; text-transform: none; color: #7dd3fc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
+            <button id="tl-btn-download-template" class="btn dl-btn-subtle" type="button" style="flex: 1; min-width: 0; font-size: 10.5px; padding: 6px 8px; white-space: nowrap; text-transform: none; background: rgba(16, 185, 129, 0.14) !important; color: #34d399 !important; border-color: rgba(52, 211, 153, 0.45) !important;">
               ⬇ Template Excel
             </button>
             <button id="tl-btn-upload-excel" class="btn dl-btn-subtle" type="button" style="flex: 1.2; min-width: 0; font-size: 10.5px; padding: 6px 8px; white-space: nowrap; text-transform: none; color: #f8fafc !important; border-color: rgba(56, 189, 248, 0.35) !important;">
@@ -250,7 +260,7 @@ export function initTatalaksanaLanjutan() {
     if (isSetupCollapsed) {
       const lim = parseInt(inputLimit.value || "0", 10);
       const limTxt = lim > 0 ? `Limit ${lim}` : "Semua";
-      setupSummary.textContent = `${inputStartDate.value} s/d ${inputEndDate.value} · Jeda ${inputDelay.value}s · ${limTxt}`;
+      setupSummary.textContent = `${formatIsoToDmy(inputStartDate.value)} s/d ${formatIsoToDmy(inputEndDate.value)} · Jeda ${inputDelay.value}s · ${limTxt}`;
     } else {
       setupSummary.textContent = "Pengaturan Scan & Aturan Tatalaksana";
     }
@@ -368,7 +378,7 @@ export function initTatalaksanaLanjutan() {
         else if (st === "skipped") { badgeCls = "dl-badge--idle"; badgeTxt = "Lewati"; }
         else if (st === "error") { badgeCls = "dl-badge--err"; badgeTxt = "Error"; }
 
-        const subMsg = p._errorMsg || p._progressMsg || `${p.attendDate || "-"} · ${p.nomorTiket || "-"}`;
+        const subMsg = p._errorMsg || p._progressMsg || `${formatIsoToDmy(p.attendDate) || "-"} · ${p.nomorTiket || "-"}`;
         const rowPct = st === "in-progress" ? Math.max(5, Math.min(100, Number(p._progressPct) || 5)) : 0;
         const rowBarHtml = st === "in-progress"
           ? `<div style="width: 100%; height: 4px; background: rgba(148, 163, 184, 0.22); border-radius: 999px; overflow: hidden; margin-top: 4px;"><div class="enco-progress-fill" style="width: ${rowPct}%;"></div></div>`
@@ -376,14 +386,14 @@ export function initTatalaksanaLanjutan() {
         const rowStyle = st === "in-progress"
           ? 'style="border-color: rgba(56, 189, 248, 0.55); background: rgba(14, 165, 233, 0.12);"'
           : "";
-        return `
+      return `
           <li class="dl-patient-item" ${rowStyle}>
             <div class="dl-patient-main" style="flex: 1; min-width: 0;">
-              <div class="dl-patient-name">${idx + 1}. ${p.nama || "-"}</div>
-              <div class="dl-patient-sub">${p.nik || "-"} · ${subMsg}</div>
+              <div class="dl-patient-name">${idx + 1}. ${String(p.nama || "-").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</div>
+              <div class="dl-patient-sub">${String(p.nik || "-").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")} · ${String(subMsg || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</div>
               ${rowBarHtml}
             </div>
-            <span class="dl-badge ${badgeCls}" style="flex-shrink: 0;">${badgeTxt}</span>
+            <span class="dl-badge ${badgeCls}" style="flex-shrink: 0;">${String(badgeTxt || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</span>
           </li>
         `;
       })
@@ -414,6 +424,9 @@ export function initTatalaksanaLanjutan() {
     btnScan.disabled = running;
     btnClear.hidden = running || !patients.length;
     updateStats();
+    try {
+      chrome.storage?.session?.set?.({ tatalaksanaRunning: !!running }).catch(() => {});
+    } catch (_) {}
   }
 
   // Download Template Excel Tatalaksana
@@ -558,8 +571,9 @@ export function initTatalaksanaLanjutan() {
     isScanning = true;
     btnScan.disabled = true;
     btnScan.textContent = "⏳ Sedang Memindai...";
-    setProgressBar(true, 5, `Memindai Selesai Pemeriksaan (${startDate} s/d ${endDate})...`);
-    statusMsg.textContent = `Memindai pasien Selesai Pemeriksaan (${startDate} s/d ${endDate}) via API...`;
+    const rangeLabel = `${formatIsoToDmy(startDate)} s/d ${formatIsoToDmy(endDate)}`;
+    setProgressBar(true, 5, `Memindai Selesai Pemeriksaan (${rangeLabel})...`);
+    statusMsg.textContent = `Memindai pasien Selesai Pemeriksaan (${rangeLabel}) via API...`;
 
     try {
       const res = await chrome.runtime.sendMessage({
@@ -592,7 +606,7 @@ export function initTatalaksanaLanjutan() {
       setTimeout(() => { if (!isRunning && !isScanning) setProgressBar(false); }, 1800);
       statusMsg.textContent = patients.length
         ? `Scan selesai: ditemukan ${patients.length} pasien Selesai Pemeriksaan.`
-        : `Tidak ada pasien Selesai Pemeriksaan pada rentang ${startDate} s/d ${endDate}.`;
+        : `Tidak ada pasien Selesai Pemeriksaan pada rentang ${rangeLabel}.`;
     } catch (err) {
       setProgressBar(false);
       statusMsg.textContent = "Error scan: " + err.message;
@@ -716,6 +730,14 @@ export function initTatalaksanaLanjutan() {
         setProgressBar(true, 100, "Selesai 100%");
         setTimeout(() => { if (!isRunning && !isScanning) setProgressBar(false); }, 2500);
         statusMsg.textContent = "Semua proses Tatalaksana Lanjutan selesai!";
+        if (patients.length > 0) {
+          const b = patients.filter(p => p._status === "done").length;
+          const g = patients.filter(p => p._status === "error").length;
+          window.encoAlert?.(
+            `Proses Tatalaksana Lanjutan telah selesai.\n\nSelesai: ${b} · Gagal: ${g}`,
+            { title: "Proses Selesai" }
+          );
+        }
       }
       saveState();
     } else if (typeof index === "number") {
@@ -750,9 +772,15 @@ export function initTatalaksanaLanjutan() {
     if (data.endDate) {
       inputEndDate.value = (data.lastSavedDate && data.endDate === data.lastSavedDate) ? todayNow : data.endDate;
     }
-    if (data.delay) inputDelay.value = data.delay;
+    if (data.delay != null) {
+      const d = parseFloat(data.delay);
+      inputDelay.value = !Number.isFinite(d) || d <= 0 ? "1" : d <= 0.75 ? "0.5" : d <= 1.25 ? "1" : "1.5";
+    }
     if (data.limit !== undefined) inputLimit.value = data.limit;
-    if (data.concurrent) inputConcurrent.value = data.concurrent;
+    if (data.concurrent != null) {
+      const c = parseInt(data.concurrent, 10);
+      inputConcurrent.value = String(isNaN(c) || c < 1 ? 1 : c > 5 ? 5 : c);
+    }
     if (typeof data.dryRun === "boolean") chkDryRun.checked = data.dryRun;
     if (typeof data.isSetupCollapsed === "boolean") isSetupCollapsed = data.isSetupCollapsed;
 

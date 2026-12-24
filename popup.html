@@ -15,7 +15,49 @@
     <style>
       body.enco-web-mode .ckg-only-feature { display: none !important; }
       body.enco-non-admin .superadmin-only-feature { display: none !important; }
-      #enco-web-login-screen {
+      body.enco-no-ai-config .ai-admin-only-feature { display: none !important; }
+      #enco-web-login-form .enco-login-field,
+      #enco-login-form .enco-login-field {
+        margin-bottom: 0;
+        width: 100%;
+      }
+      #enco-web-login-form .enco-login-label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #cbd5e1;
+        text-transform: none;
+        letter-spacing: 0.01em;
+      }
+      #enco-web-login-form .enco-login-input,
+      #enco-login-form .enco-login-input {
+        width: 100%;
+        height: 40px;
+        font-size: 12.5px;
+        border-radius: 10px;
+        box-sizing: border-box;
+      }
+      #enco-web-login-form .enco-login-input:focus,
+      #enco-login-form .enco-login-input:focus {
+        border-color: rgba(52, 211, 153, 0.7);
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+      }
+      #enco-web-login-form .enco-login-input-wrap:focus-within .enco-login-input-icon,
+      #enco-login-form .enco-login-input-wrap:focus-within .enco-login-input-icon {
+        color: #34d399;
+      }
+      #btn-enco-web-submit {
+        transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+      }
+      #btn-enco-web-submit:hover:not(:disabled) {
+        filter: brightness(1.07);
+        box-shadow: 0 10px 24px rgba(5, 150, 105, 0.42);
+      }
+      #btn-enco-web-submit:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      #enco-login-screen.enco-officer-modal {
         position: fixed;
         inset: 0;
         z-index: 9999;
@@ -27,19 +69,58 @@
         padding: 16px;
         animation: encoModalFade 0.2s ease;
       }
+      #enco-login-screen.enco-officer-modal::before {
+        display: none;
+      }
       @keyframes encoModalFade {
         from { opacity: 0; }
         to { opacity: 1; }
       }
-      #enco-web-login-screen .enco-web-popup-card {
+      #enco-login-screen .enco-officer-popup-card {
         width: 100%;
-        max-width: 328px;
+        max-width: 332px;
         padding: 18px;
         border-radius: 16px;
-        border: 1px solid rgba(59, 130, 246, 0.35);
+        border: 1px solid rgba(52, 211, 153, 0.38);
         background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(11, 17, 32, 0.99));
-        box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), 0 0 28px rgba(53, 110, 255, 0.18);
+        box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), 0 0 28px rgba(16, 185, 129, 0.16);
         animation: encoPopupIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .enco-officer-list {
+        max-height: 205px;
+        overflow-y: auto;
+        border: 1px solid rgba(52, 211, 153, 0.26);
+        border-radius: 10px;
+        background: rgba(9, 13, 22, 0.85);
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .enco-officer-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 11.5px;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease;
+      }
+      .enco-officer-item:hover {
+        background: rgba(16, 185, 129, 0.12);
+      }
+      .enco-officer-item.is-selected {
+        background: rgba(16, 185, 129, 0.2);
+        border-color: rgba(52, 211, 153, 0.45);
+        color: #ffffff;
+        font-weight: 700;
       }
       @keyframes encoPopupIn {
         from { opacity: 0; transform: translateY(14px) scale(0.96); }
@@ -67,204 +148,73 @@
       </div>
     </div>
 
-    <!-- ── ENCO Portal Selection Gate (Step 1/2 - Clean Modern Medical Slate) ── -->
+    <!-- ── ENCO Unified Single-Gate Login Screen ───────────────────── -->
     <div id="enco-portal-screen" class="enco-login-screen" style="display: none; background: radial-gradient(circle at top, rgba(16, 185, 129, 0.14), #0b1120 55%);">
       <div class="enco-login-container" style="gap: 14px; max-width: 336px;">
 
-        <!-- Minimalist Brand Header -->
+        <!-- Brand Header -->
         <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; box-sizing: border-box;">
           <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4); flex-shrink: 0;" />
+            <img src="icons/icon128.png" alt="ENCO" style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.45); flex-shrink: 0;" />
             <div style="min-width: 0;">
-              <div style="font-size: 14.5px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.2;">Masuk ke ENCO</div>
+              <div style="font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.2;">Masuk ke ENCO</div>
               <div style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">Entry CKG &amp; ASIK Otomatis</div>
             </div>
           </div>
           <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">
-            Step 1/2
+            Login
           </span>
         </div>
 
-        <!-- Unified Portal Card -->
-        <div class="enco-login-card" style="padding: 16px; border-radius: 14px; border: 1px solid rgba(52, 211, 153, 0.28); background: rgba(15, 23, 42, 0.95); box-shadow: 0 14px 34px rgba(2, 6, 23, 0.55);">
-          <div style="margin-bottom: 12px;">
-            <div style="font-size: 13.5px; font-weight: 700; color: #f8fafc;">Pilih Portal Akses</div>
-            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Verifikasi gerbang sebelum memilih akun petugas</div>
+        <!-- Unified Single-Gate Login Card -->
+        <div class="enco-login-card" style="padding: 20px 18px 18px; border-radius: 16px; border: 1px solid rgba(52, 211, 153, 0.26); background: linear-gradient(180deg, rgba(15, 23, 42, 0.97), rgba(11, 17, 32, 0.98)); box-shadow: 0 16px 38px rgba(2, 6, 23, 0.6);">
+          <div style="margin-bottom: 16px;">
+            <div style="font-size: 14px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em;">Gerbang Masuk</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">Masukkan username atau email akun terdaftar</div>
           </div>
 
-          <button type="button" id="btn-portal-puskesmas" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(20, 184, 166, 0.08)); border: 1px solid rgba(16, 185, 129, 0.38); border-radius: 11px; padding: 11px 12px; cursor: pointer; text-align: left;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #059669, #14b8a6); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 21h18"/>
-                  <path d="M5 21V7l8-4v18"/>
-                  <path d="M19 21V11l-6-4"/>
-                </svg>
-              </div>
-              <div>
-                <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">Puskesmas Banjaran Kota</div>
-                <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Staf &amp; Tenaga Kesehatan</div>
-              </div>
-            </div>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </button>
+          <div id="enco-web-alert" class="enco-login-alert" style="display: none; margin-bottom: 12px; color: #fde047; background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 10px; padding: 8px 10px; font-size: 11px; line-height: 1.45;"></div>
 
-          <button type="button" id="btn-portal-enco-web" style="width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(135deg, rgba(53, 110, 255, 0.16), rgba(37, 99, 235, 0.08)); border: 1px solid rgba(53, 110, 255, 0.42); border-radius: 11px; padding: 11px 12px; cursor: pointer; text-align: left;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #356eff, #2563eb); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
-                  <polyline points="10 17 15 12 10 7"/>
-                  <line x1="15" y1="12" x2="3" y2="12"/>
-                </svg>
-              </div>
-              <div>
-                <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">Login ENCO</div>
-                <div style="font-size: 10.5px; color: #94a3b8; margin-top: 1px;">Akun Terdaftar enco.web.id</div>
-              </div>
-            </div>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </button>
-        </div>
-
-        <!-- Footer -->
-        <div class="enco-login-footer" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; padding: 4px 2px; box-sizing: border-box;">
-          <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700; flex-shrink: 0;">Tokozie</a>
-          <span class="enco-login-author" style="text-transform: none; text-align: right;">Create by: Mochamad Fauzie, S.Gz</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── ENCO Web Login Popup Modal (Akun enco.web.id) ────────────── -->
-    <div id="enco-web-login-screen">
-      <div class="enco-web-popup-card">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
-          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <img src="icons/icon128.png" alt="ENCO" style="width: 34px; height: 34px; border-radius: 9px; border: 1px solid rgba(53, 110, 255, 0.45); flex-shrink: 0;" />
-            <div style="min-width: 0;">
-              <div style="font-size: 14px; font-weight: 800; color: #f8fafc; line-height: 1.2;">Login ENCO</div>
-              <div style="font-size: 10.5px; color: #60a5fa; margin-top: 2px;">enco.web.id</div>
-            </div>
-          </div>
-          <button type="button" id="btn-web-login-back" aria-label="Tutup" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
-            ✕
-          </button>
-        </div>
-
-        <div id="enco-web-alert" class="enco-login-alert" style="display: none; margin-bottom: 10px; color: #fde047; background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 10px; padding: 8px 10px; font-size: 11px; line-height: 1.45;"></div>
-
-        <form id="enco-web-login-form" style="display: flex; flex-direction: column; gap: 11px;">
-          <div class="enco-login-field">
-            <label for="enco-web-email" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">Email</label>
-            <div class="enco-login-input-wrap">
-              <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/>
-              </svg>
-              <input type="email" id="enco-web-email" class="enco-login-input" placeholder="email@mail.com" required style="height: 38px; font-size: 12px; border-radius: 9px;" />
-            </div>
-          </div>
-
-          <div class="enco-login-field">
-            <label for="enco-web-pass" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">Password</label>
-            <div class="enco-login-input-wrap">
-              <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-              </svg>
-              <input type="password" id="enco-web-pass" class="enco-login-input" placeholder="••••••••" required style="height: 38px; font-size: 12px; border-radius: 9px; padding-right: 34px;" />
-              <button type="button" id="btn-toggle-web-pass" class="enco-login-eye-btn" title="Lihat/Sembunyikan Password" style="color: #94a3b8;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: #cbd5e1; cursor: pointer; margin-top: 1px;">
-            <input type="checkbox" id="enco-web-remember" style="accent-color: #356eff; width: 14px; height: 14px;" />
-            <span>Ingat saya</span>
-          </label>
-
-          <button type="submit" id="btn-enco-web-submit" style="width: 100%; height: 40px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #356eff, #2563eb); color: #ffffff; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);">
-            Masuk Sekarang
-          </button>
-
-          <div style="text-align: center; font-size: 11px; color: #94a3b8; margin-top: 2px;">
-            Belum punya akun? <a href="https://enco.web.id" target="_blank" rel="noopener noreferrer" style="color: #60a5fa; text-decoration: none; font-weight: 700;">Daftar di enco.web.id</a>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- ── ENCO Gatekeeper Login Screen (Step 2/2 - Akun Petugas) ─── -->
-    <div id="enco-login-screen" class="enco-login-screen" style="display: none; background: radial-gradient(circle at top, rgba(16, 185, 129, 0.14), #0b1120 55%);">
-      <div class="enco-login-container" style="gap: 14px; max-width: 336px;">
-
-        <!-- Minimalist Brand Header + Step -->
-        <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; box-sizing: border-box;">
-          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <img src="icons/icon128.png" alt="ENCO" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(52, 211, 153, 0.4); flex-shrink: 0;" />
-            <div style="min-width: 0;">
-              <div style="font-size: 14.5px; font-weight: 800; color: #f8fafc; letter-spacing: -0.01em; line-height: 1.2;">Masuk ke ENCO</div>
-              <div style="font-size: 10.5px; color: #94a3b8; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Puskesmas Banjaran Kota</div>
-            </div>
-          </div>
-          <span style="font-size: 10px; font-weight: 700; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">
-            Step 2/2
-          </span>
-        </div>
-
-        <!-- Unified Login Card -->
-        <div class="enco-login-card" style="padding: 16px; border-radius: 14px; border: 1px solid rgba(52, 211, 153, 0.28); background: rgba(15, 23, 42, 0.95); box-shadow: 0 14px 34px rgba(2, 6, 23, 0.55);">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-            <div>
-              <div style="font-size: 13.5px; font-weight: 700; color: #f8fafc;">Akun Petugas</div>
-              <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Pilih nama dan masukkan kata sandi</div>
-            </div>
-            <button type="button" id="btn-back-to-portal" style="background: rgba(148, 163, 184, 0.1); border: 1px solid rgba(148, 163, 184, 0.22); color: #cbd5e1; border-radius: 8px; padding: 5px 9px; font-size: 10.5px; font-weight: 600; cursor: pointer;">
-              ← Portal
-            </button>
-          </div>
-
-          <!-- Alert message box -->
-          <div id="enco-login-alert" class="enco-login-alert" style="display: none;"></div>
-
-          <!-- Form Pegawai -->
-          <form id="enco-login-form" class="enco-login-form" style="gap: 11px;">
-            <!-- Unified Searchable Dropdown -->
-            <div class="enco-login-field" style="position: relative;">
-              <label for="enco-login-user-combo" class="enco-login-label" style="font-size: 11px; color: #cbd5e1; text-transform: none; letter-spacing: 0;">
-                Nama Pegawai / Petugas
-              </label>
+          <form id="enco-web-login-form" style="display: flex; flex-direction: column; gap: 13px;">
+            <div class="enco-login-field">
+              <label for="enco-web-email" class="enco-login-label">Username / Email</label>
               <div class="enco-login-input-wrap">
                 <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                  <circle cx="12" cy="7" r="4"/>
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
                 </svg>
-                <input type="text" id="enco-login-user-combo" class="enco-login-input" placeholder="Memuat data pegawai..." style="height: 38px; font-size: 12px; border-radius: 9px; padding-right: 32px;" autocomplete="off" />
-                <button type="button" id="enco-login-combo-toggle" class="enco-login-eye-btn" title="Tampilkan daftar pegawai" aria-label="Tampilkan daftar pegawai" style="font-size: 11px; color: #94a3b8;">
-                  ▾
-                </button>
+                <input type="text" id="enco-web-email" class="enco-login-input" placeholder="Username atau email@mail.com" autocomplete="username" required />
               </div>
-              <input type="hidden" id="enco-login-select-user" value="" />
-              <div id="enco-login-user-dropdown" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; max-height: 180px; overflow-y: auto; background: #0f172a; border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 10px; box-shadow: 0 12px 28px rgba(2, 6, 23, 0.85); z-index: 50; padding: 4px;"></div>
             </div>
 
-            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; cursor: pointer; user-select: none;">
-              <input type="checkbox" id="enco-login-remember" style="accent-color: #10b981; cursor: pointer;" />
-              <span>Ingat akun petugas terakhir</span>
+            <div id="enco-web-pass-wrap" class="enco-login-field">
+              <label for="enco-web-pass" class="enco-login-label">Password</label>
+              <div class="enco-login-input-wrap">
+                <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <input type="password" id="enco-web-pass" class="enco-login-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required style="padding-right: 38px;" />
+                <button type="button" id="btn-toggle-web-pass" class="enco-login-eye-btn" title="Lihat/Sembunyikan Password" aria-label="Lihat/Sembunyikan Password" style="color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; background: transparent; border: none;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="enco-bankot-hint" style="display: none; font-size: 11px; color: #6ee7b7; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 9px 11px; line-height: 1.45;">
+              Klik <strong>Lanjut Verifikasi</strong> untuk memasukkan kata sandi gerbang dan memilih akun petugas.
+            </div>
+
+            <label id="enco-web-remember-wrap" style="display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; color: #cbd5e1; cursor: pointer; user-select: none;">
+              <input type="checkbox" id="enco-web-remember" style="accent-color: #10b981; width: 15px; height: 15px; margin: 0; cursor: pointer;" />
+              <span>Ingat saya</span>
             </label>
 
-            <!-- Submit Button -->
-            <button type="submit" id="btn-enco-login-submit" class="enco-login-btn" style="margin-top: 2px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #059669, #0d9488); border-color: rgba(52, 211, 153, 0.5); font-size: 12.5px; font-weight: 700; text-transform: none; letter-spacing: 0;">
-              <span>Masuk ke ENCO</span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="5" y1="12" x2="19" y2="12"/>
-                <polyline points="12 5 19 12 12 19"/>
-              </svg>
-              <span id="enco-login-spinner" style="display: none;">⏳</span>
+            <button type="submit" id="btn-enco-web-submit" style="width: 100%; height: 42px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #059669, #0d9488); color: #ffffff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px rgba(5, 150, 105, 0.32);">
+              Masuk Sekarang
             </button>
+
+            <div style="text-align: center; font-size: 11px; color: #94a3b8; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.12);">
+              Belum punya akun? <a href="https://tokozie.web.id" target="_blank" rel="noopener noreferrer" style="color: #60a5fa; text-decoration: none; font-weight: 700;">Daftar di tokozie.web.id</a>
+            </div>
           </form>
         </div>
 
@@ -273,7 +223,59 @@
           <a href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none; font-weight: 700; flex-shrink: 0;">Tokozie</a>
           <span class="enco-login-author" style="text-transform: none; text-align: right;">Create by: Mochamad Fauzie, S.Gz</span>
         </div>
+      </div>
+    </div>
 
+    <!-- ── Popup Modal Pilih Nama Petugas (CKG Bankot) ────────────── -->
+    <div id="enco-login-screen" class="enco-officer-modal" style="display: none;">
+      <div class="enco-officer-popup-card">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <div style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #059669, #14b8a6); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
+            <div style="min-width: 0;">
+              <div style="font-size: 14px; font-weight: 800; color: #f8fafc; line-height: 1.2;">Pilih Nama Petugas</div>
+              <div style="font-size: 10.5px; color: #6ee7b7; margin-top: 2px;">Puskesmas Banjaran Kota</div>
+            </div>
+          </div>
+          <button type="button" id="btn-back-to-portal" aria-label="Tutup" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+            ✕
+          </button>
+        </div>
+
+        <div id="enco-login-alert" class="enco-login-alert" style="display: none; margin-bottom: 10px;"></div>
+
+        <form id="enco-login-form" class="enco-login-form" style="gap: 10px;">
+          <div class="enco-login-field">
+            <div class="enco-login-input-wrap">
+              <svg class="enco-login-input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input type="text" id="enco-login-user-combo" class="enco-login-input" placeholder="Memuat daftar petugas..." style="height: 36px; font-size: 12px; border-radius: 9px;" autocomplete="off" />
+            </div>
+            <input type="hidden" id="enco-login-select-user" value="" />
+          </div>
+
+          <div id="enco-login-user-dropdown" class="enco-officer-list"></div>
+
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; cursor: pointer; user-select: none;">
+            <input type="checkbox" id="enco-login-remember" style="accent-color: #10b981; cursor: pointer;" />
+            <span>Ingat akun petugas terakhir</span>
+          </label>
+
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+            <button type="button" id="btn-cancel-officer-modal" style="flex: 0.7; height: 38px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.85); color: #cbd5e1; font-size: 12px; font-weight: 600; cursor: pointer;">
+              Batal
+            </button>
+            <button type="submit" id="btn-enco-login-submit" class="enco-login-btn" style="flex: 1.3; margin-top: 0; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #059669, #0d9488); border-color: rgba(52, 211, 153, 0.5); font-size: 12.5px; font-weight: 700; text-transform: none; letter-spacing: 0;">
+              <span>Pilih</span>
+              <span id="enco-login-spinner" style="display: none;">⏳</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -342,6 +344,14 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
             </svg>
+          </button>
+          <button id="btn-logout-asik-hud" class="session-heartbeat__logout-btn" type="button" hidden title="Akhiri Sesi ASIK (Logout)" aria-label="Akhiri Sesi ASIK">
+            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Keluar</span>
           </button>
         </div>
       </div>
@@ -625,10 +635,28 @@
                   </svg>
                 </div>
                 <div class="metro-tile__content">
-                  <span class="metro-tile__title">Tatalaksana</span>
+                  <span class="metro-tile__title">Tatalaksana (BETA)</span>
                   <span class="metro-tile__desc">Tatalaksana Lanjutan</span>
                 </div>
                 <span class="metro-tile__indicator" data-tab-indicator="tatalaksana-lanjutan"></span>
+              </button>
+
+              <!-- Tile: Scan Hasil Valid ASIK -->
+              <button class="metro-tile metro-tile--cyan" data-tab="scan-hasil" type="button">
+                <div class="metro-tile__icon-wrap">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+                    <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+                    <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+                    <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+                    <polyline points="8 12 11 15 16 9"/>
+                  </svg>
+                </div>
+                <div class="metro-tile__content">
+                  <span class="metro-tile__title">Scan Hasil Valid</span>
+                  <span class="metro-tile__desc">Scan ASIK ke Portal</span>
+                </div>
+                <span class="metro-tile__indicator" data-tab-indicator="scan-hasil"></span>
               </button>
 
               <!-- Tile: Pasien (Pelayanan Instan) -->
@@ -678,6 +706,24 @@
                   <span class="metro-tile__desc">Otomasi CKG Utama</span>
                 </div>
                 <span class="metro-tile__indicator" data-tab-indicator="otomasi"></span>
+              </button>
+
+              <!-- Tile: Rapihkan Data -->
+              <button class="metro-tile metro-tile--sky" data-tab="rapihkan-data" type="button">
+                <div class="metro-tile__icon-wrap">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="8" y1="13" x2="16" y2="13"/>
+                    <line x1="8" y1="17" x2="12" y2="17"/>
+                    <polyline points="15 17 17 19 21 15"/>
+                  </svg>
+                </div>
+                <div class="metro-tile__content">
+                  <span class="metro-tile__title">Rapihkan Data</span>
+                  <span class="metro-tile__desc">Susun &amp; Pisah Usia</span>
+                </div>
+                <span class="metro-tile__indicator" data-tab-indicator="rapihkan-data"></span>
               </button>
 
               <!-- Tile: Pengaturan (+ Tools) -->
@@ -1218,6 +1264,22 @@
                   <span class="metro-tile__indicator" data-tab-indicator="vpn-proxy"></span>
                 </button>
               </div>
+              <hr class="form__divider" />
+              <div class="field">
+                <span class="field__label">Tentang Aplikasi</span>
+                <p class="field__hint">
+                  Informasi versi aplikasi, pengembang, dan ringkasan fitur ENCO.
+                </p>
+                <div class="field field--button">
+                  <button
+                    id="btn-about-app"
+                    class="btn btn--secondary"
+                    type="button"
+                  >
+                    Tentang Aplikasi
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <div id="tab-tools" class="tab-panel" hidden></div>
@@ -1229,6 +1291,12 @@
 
           <!-- ── Tab Panel: Tatalaksana Lanjutan ──────────────── -->
           <div id="tab-tatalaksana-lanjutan" class="tab-panel" hidden></div>
+
+          <!-- ── Tab Panel: Scan Hasil Valid ASIK ─────────────── -->
+          <div id="tab-scan-hasil" class="tab-panel" hidden></div>
+
+          <!-- ── Tab Panel: Rapihkan Data ──────────────────────── -->
+          <div id="tab-rapihkan-data" class="tab-panel" hidden></div>
 
           <!-- ── Tab Panel: VPN & Anti-429 Proxy Manager ─────── -->
           <div id="tab-vpn-proxy" class="tab-panel" hidden>
@@ -1539,7 +1607,7 @@
       </div>
 
       <!-- ── History Sidebar (Log History Samping Kanan) ──────────────────── -->
-      <aside id="history-sidebar" class="history-sidebar">
+      <aside id="history-sidebar" class="history-sidebar" hidden>
         <!-- Row 1: Header (Sejajar dengan .popup__header) -->
         <div class="history-sidebar__header">
           <div class="history-sidebar__title-wrap">
@@ -1602,6 +1670,13 @@
           </div>
         </div>
 
+        <!-- Menu Switcher inside Log Riwayat Popup (APK) -->
+        <div id="history-nav-tabs" class="report-nav-tabs history-nav-tabs">
+          <button type="button" class="report-nav-tab history-nav-tab report-nav-tab--active" data-history-menu="pendaftaran">Pendaftaran</button>
+          <button type="button" class="report-nav-tab history-nav-tab" data-history-menu="pasien">Pasien</button>
+          <button type="button" class="report-nav-tab history-nav-tab" data-history-menu="pelayanan">Pelayanan</button>
+        </div>
+
         <!-- Row 3: List / Empty State (Sejajar dengan .popup__body) -->
         <div id="history-list" class="history-sidebar__list" hidden>
           <!-- Dynamic Log Cards injected by JS -->
@@ -1653,6 +1728,12 @@
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+            </button>
+            <button id="btn-clear-report" class="report-sidebar__action-btn report-sidebar__action-btn--danger" type="button" title="Bersihkan semua laporan menu ini" aria-label="Bersihkan Laporan">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
             <button id="btn-close-report" class="report-sidebar__action-btn report-sidebar__action-btn--close" type="button" title="Tutup Laporan" aria-label="Tutup Laporan">
@@ -1716,7 +1797,7 @@
           <div class="report-date-filter-item">
             <span class="report-date-filter-label">Thn:</span>
             <select id="report-filter-year" class="report-date-select">
-              <option value="all">Semua</option>
+              <option value="all">Thn: Semua</option>
               <option value="2026">2026</option>
               <option value="2025">2025</option>
               <option value="2024">2024</option>
@@ -1725,7 +1806,7 @@
           <div class="report-date-filter-item">
             <span class="report-date-filter-label">Bln:</span>
             <select id="report-filter-month" class="report-date-select">
-              <option value="all">Semua</option>
+              <option value="all">Bln: Semua</option>
               <option value="01">Jan</option>
               <option value="02">Feb</option>
               <option value="03">Mar</option>
@@ -1815,6 +1896,84 @@
           </button>
         </div>
         <div id="ckgbankot-modal-status" style="font-size: 11.5px; color: #facc15; text-align: center; display: none; margin-bottom: 8px;"></div>
+      </div>
+    </div>
+
+    <!-- ── Modal Login ASIK (Sehat Indonesiaku) tanpa buka web ────── -->
+    <div id="asik-login-screen" style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(2, 6, 23, 0.8); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 16px;">
+      <div style="width: 100%; max-width: 330px; max-height: 92vh; overflow-y: auto; padding: 16px; border-radius: 15px; border: 1px solid rgba(56, 189, 248, 0.35); background: linear-gradient(180deg, rgba(15, 23, 42, 0.99), rgba(11, 17, 32, 1)); box-shadow: 0 18px 42px rgba(2, 6, 23, 0.65); color: #e2e8f0; font-family: inherit;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
+            <img src="icons/Kemkes-icon.png" alt="Kemenkes" style="width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; border-radius: 9px;" />
+            <div style="min-width: 0;">
+              <div style="font-size: 13.5px; font-weight: 800; color: #f8fafc; line-height: 1.2;">Login ASIK</div>
+              <div style="font-size: 10.5px; color: #7dd3fc; margin-top: 2px;">Tanpa perlu buka web ASIK</div>
+            </div>
+          </div>
+          <button type="button" id="btn-asik-login-close" aria-label="Tutup" style="width: 27px; height: 27px; border-radius: 8px; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.25); color: #cbd5e1; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">✕</button>
+        </div>
+
+        <div id="asik-login-alert" style="display: none; margin-bottom: 10px; color: #fde047; background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 9px; padding: 7px 9px; font-size: 11px; line-height: 1.45;"></div>
+
+        <form id="asik-login-form" style="display: flex; flex-direction: column; gap: 9px;">
+          <div>
+            <label for="asik-login-email" style="display: block; font-size: 10.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px;">Email ASIK</label>
+            <input type="text" id="asik-login-email" autocomplete="username" placeholder="email akun ASIK (bukan NIP)" style="width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(2, 6, 23, 0.6); color: #f8fafc; font-family: inherit; font-size: 12px;" required />
+          </div>
+
+          <div>
+            <label for="asik-login-pass" style="display: block; font-size: 10.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px;">Kata Sandi</label>
+            <div style="position: relative;">
+              <input type="password" id="asik-login-pass" autocomplete="current-password" placeholder="••••••••" style="width: 100%; box-sizing: border-box; height: 36px; padding: 0 34px 0 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(2, 6, 23, 0.6); color: #f8fafc; font-family: inherit; font-size: 12px;" required />
+              <button type="button" id="btn-asik-toggle-pass" title="Lihat/Sembunyikan Kata Sandi" style="position: absolute; right: 4px; top: 4px; width: 28px; height: 28px; border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 13px;">👁</button>
+            </div>
+          </div>
+
+          <div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+              <label for="asik-login-code" style="font-size: 10.5px; font-weight: 600; color: #cbd5e1;">Captcha (4 digit)</label>
+              <span id="asik-login-captcha-hint" style="font-size: 9.5px; color: #64748b;">AI mengisi otomatis…</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button type="button" id="btn-asik-refresh-captcha" title="Ganti captcha" style="flex-shrink: 0; padding: 0; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; background: #fff; width: 112px; height: 40px; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                <img id="asik-login-captcha-img" alt="captcha" style="width: 110px; height: 38px; object-fit: contain; display: none;" />
+                <span id="asik-login-captcha-loading" style="font-size: 9.5px; color: #475569;">memuat…</span>
+              </button>
+              <input type="text" id="asik-login-code" inputmode="numeric" maxlength="4" placeholder="0000" style="width: 100%; box-sizing: border-box; height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(2, 6, 23, 0.6); color: #f8fafc; font-family: inherit; font-size: 16px; letter-spacing: 0.28em; text-align: center; font-weight: 700;" required />
+            </div>
+          </div>
+
+          <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: #cbd5e1; cursor: pointer; margin-top: 1px;">
+            <input type="checkbox" id="asik-login-remember" style="accent-color: #0ea5e9; width: 13px; height: 13px;" />
+            <span>Ingat akun ini</span>
+          </label>
+          <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: #cbd5e1; cursor: pointer;">
+            <input type="checkbox" id="asik-login-auto" style="accent-color: #0ea5e9; width: 13px; height: 13px;" />
+            <span>Login otomatis saat sesi habis</span>
+          </label>
+          <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: #cbd5e1; cursor: pointer;">
+            <input type="checkbox" id="asik-login-no-tab" checked style="accent-color: #0ea5e9; width: 13px; height: 13px;" />
+            <span>Tanpa buka tab (login dari ekstensi)</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 7px; font-size: 11px; color: #cbd5e1;">
+            <span>Mode API:</span>
+            <select id="asik-api-mode" style="flex: 1; height: 27px; border-radius: 7px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-family: inherit; font-size: 11px; padding: 0 6px;">
+              <option value="auto">Tanpa tab (cadangan tab otomatis)</option>
+              <option value="shadow">Bayangan (uji, tab tetap dipakai)</option>
+              <option value="tab">Tab saja</option>
+            </select>
+          </label>
+          <button type="button" id="asik-api-selftest" style="height: 26px; border: 1px solid #334155; border-radius: 7px; background: #1e293b; color: #cbd5e1; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer;">Uji jalur langsung (tanpa tab)</button>
+
+          <button type="submit" id="asik-login-submit" style="width: 100%; height: 38px; margin-top: 2px; border: 0; border-radius: 9px; background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;">Masuk ke ASIK</button>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; margin-top: 1px;">
+            <a href="#" id="asik-login-manual-link" style="color: #7dd3fc; text-decoration: none; font-weight: 600;">Buka login manual</a>
+            <a href="#" id="asik-login-forget-link" style="color: #94a3b8; text-decoration: none;">Lupakan akun</a>
+          </div>
+
+          <button type="button" id="asik-login-logout" style="width: 100%; height: 34px; margin-top: 1px; border-radius: 9px; border: 1px solid rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); color: #fca5a5; font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;">Keluar dari Sesi ASIK</button>
+        </form>
       </div>
     </div>
 

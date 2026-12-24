@@ -8,6 +8,8 @@
  * 3. Memantau status sesi (Aktif 200, Kedaluwarsa 401, atau Tab Belum Dibuka) secara realtime.
  */
 
+import { probeAsikSessionDirect } from "./asikLoginService.js";
+
 const CKG_URL = "https://sehatindonesiaku.kemkes.go.id";
 export const CKG_HEARTBEAT_ALARM = "ckgHeartbeatAlarm";
 
@@ -43,9 +45,94 @@ export async function findCkgTab() {
  */
 export async function pingCkgSession() {
   const now = Date.now();
+
+  // Sudah keluar sengaja: jangan langsung menganggap sesi kedaluwarsa.
+  try {
+    const { asik_logged_out } = await chrome.storage.local.get(["asik_logged_out"]);
+    if (asik_logged_out) {
+      // Sesi bisa aktif lagi bila pengguna login manual di tab situs.
+      const probe = await probeAsikSessionDirect().catch(() => ({ state: "unknown", status: 0 }));
+      if (probe.state === "active") {
+        await chrome.storage.local.set({ asik_logged_out: false });
+      } else {
+        const statusObj = {
+          ok: false,
+          state: "logged_out",
+          message: "Sudah keluar dari ASIK",
+          user: null,
+          faskes: null,
+          status: 0,
+          lastPing: now
+        };
+        await chrome.storage.local.set({ ckg_heartbeat_status: statusObj });
+        return statusObj;
+      }
+    }
+  } catch (_) {}
+
   const ckgTab = await findCkgTab();
 
   if (!ckgTab) {
+    // Tanpa tab pun sesi tetap bisa dipantau & dijaga dari ekstensi.
+    const probe = await probeAsikSessionDirect().catch(() => ({ state: "unknown", status: 0 }));
+    if (probe.state !== "unknown") {
+      const statusObj = {
+        ok: probe.state === "active",
+        state: probe.state,
+        message: probe.state === "active" ? "Sesi Aktif (dipantau dari ekstensi)" : "Sesi ASIK habis, perlu login ulang",
+        user: probe.user || null,
+        faskes: probe.faskes || null,
+        faskesCode: probe.faskesCode || "",
+        status: probe.status,
+        lastPing: now
+      };
+      await chrome.storage.local.set({ ckg_heartbeat_status: statusObj });
+      chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_STATUS", payload: statusObj }).catch(() => {});
+      return statusObj;
+    }
+
+    const isAndroidApp = typeof window !== "undefined" && Boolean(window.__ENCO_ANDROID__);
+    if (isAndroidApp) {
+      let hasStk = false;
+      try {
+        const list = await chrome.cookies.getAll({ url: `${CKG_URL}/` }).catch(() => []);
+        hasStk = Array.isArray(list) && list.some(c => c?.name === "asik_web_stk" && c?.value);
+      } catch (_) {}
+      const prev = (await chrome.storage.local.get(["ckg_heartbeat_status"]).catch(() => null))?.ckg_heartbeat_status;
+      let lsUser = null;
+      try {
+        const raw = localStorage.getItem("user_eksternal");
+        lsUser = raw ? JSON.parse(raw) : null;
+      } catch (_) {}
+      if (hasStk && (prev?.state === "active" || lsUser?.organitazion_ihs || lsUser?.faskes_code)) {
+        const statusObj = {
+          ok: true,
+          state: "active",
+          message: "Sesi Aktif (koneksi ASIK lambat)",
+          user: prev?.user || lsUser?.name || lsUser?.fullname || "User ASIK",
+          faskes: prev?.faskes || lsUser?.health_centre_name || lsUser?.faskes_name || lsUser?.instance || "Faskes Terhubung",
+          faskesCode: prev?.faskesCode || String(lsUser?.organitazion_ihs || lsUser?.faskes_code || "").split(" ")[0],
+          status: prev?.status || 200,
+          lastPing: now
+        };
+        await chrome.storage.local.set({ ckg_heartbeat_status: statusObj });
+        chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_STATUS", payload: statusObj }).catch(() => {});
+        return statusObj;
+      }
+      const statusObj = {
+        ok: false,
+        state: "expired",
+        message: "Belum login ASIK (ketuk Login ASIK)",
+        user: null,
+        faskes: null,
+        status: 0,
+        lastPing: now
+      };
+      await chrome.storage.local.set({ ckg_heartbeat_status: statusObj });
+      chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_STATUS", payload: statusObj }).catch(() => {});
+      return statusObj;
+    }
+
     const statusObj = {
       ok: false,
       state: "no_tab",

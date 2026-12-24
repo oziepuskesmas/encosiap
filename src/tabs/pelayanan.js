@@ -7,7 +7,7 @@ import { getUserData, getPendaftaranRecordByNik } from "../auth.js";
 import { recordToFieldValues, getDynamicDemographicRules, generateNormalFieldValues, tagFieldRulesWithExcelSource } from "../pelayananFormHelper.js";
 import { addLogEntry, updateActiveLog, setActiveLogId, getHistory, getActiveLogId, deleteLogEntry } from "../services/historyService.js";
 import { downloadTemplateFile } from "../services/templateService.js";
-import { getLocalTodayIso } from "../services/dateUtils.js";
+import { getLocalTodayIso, formatIsoToDmy } from "../services/dateUtils.js";
 import { detectExcelMappingWithAI, sanitizeNik, sanitizeName, filterValidIdentityRows, formatSkippedIdentitySummary } from "../services/aiService.js";
 import { fetchBotQueueFromCkgbankot, updateQueueStatusToCkgbankot } from "../services/encoSyncService.js";
 
@@ -81,11 +81,11 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       <span>Upload Excel</span>
       <input type="file" id="input-pelayanan-excel" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display: none;" />
     </label>
-    <button type="button" class="btn btn--secondary btn-cloud-ckgbankot-pelayanan ckg-only-feature" style="border: 1px solid #0284c7; color: #38bdf8;" title="Ambil Antrean Pasien dari Cloud CKG Bankot">
+    <button type="button" class="btn btn--cloud btn-cloud-ckgbankot-pelayanan ckg-only-feature" title="Ambil Antrean Pasien dari Cloud CKG Bankot">
       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 14 12 18 16 14"/><line x1="12" y1="10" x2="12" y2="18"/>
       </svg>
-      <span>Ambil CKG Bankot</span>
+      <span>CKG Bankot</span>
     </button>
   `;
   formEl.appendChild(excelBar);
@@ -110,7 +110,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
   const btnDownloadPelayanan = excelBar.querySelector(".btn-download-template-pelayanan");
   if (btnDownloadPelayanan) {
     btnDownloadPelayanan.addEventListener("click", () => {
-      downloadTemplateFile();
+      downloadTemplateFile("ALL");
     });
   }
 
@@ -146,10 +146,11 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       excelStatusText.textContent = `File Excel: ${excelPatients.length} data terload`;
       excelStatus.hidden = false;
 
+      const _escP = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
       excelPatientSelect.innerHTML = `<option value="">— Pilih Nama Siswa / Pasien dari Excel —</option>` +
         excelPatients.map((p, idx) => {
           const detailStr = p.kelas ? ` (${p.kelas})` : p.sekolah ? ` (${p.sekolah})` : '';
-          return `<option value="${idx}">${idx + 1}. ${p.nama || "Tanpa Nama"}${detailStr}</option>`;
+          return `<option value="${idx}">${idx + 1}. ${_escP(p.nama || "Tanpa Nama")}${_escP(detailStr)}</option>`;
         }).join('');
       excelPatientDropdownWrapper.hidden = false;
     } else {
@@ -218,9 +219,10 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
         if (currentPelayananSessions.length > 1 && sectionPelayananOtherSessions && selectPelayananOlderSessions) {
           sectionPelayananOtherSessions.hidden = false;
+          const _escS = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
           selectPelayananOlderSessions.innerHTML = currentPelayananSessions.slice(1).map((s, idx) => {
             const t = s.dateStr || new Date(s.timestamp || Date.now()).toLocaleDateString("id-ID");
-            return `<option value="${s.id}">${idx + 1}. ${s.fileName || "Sesi"} - ${t} (${s.total || 0} Pasien)</option>`;
+            return `<option value="${_escS(s.id)}">${idx + 1}. ${_escS(s.fileName || "Sesi")} - ${_escS(t)} (${Number(s.total) || 0} Pasien)</option>`;
           }).join("");
         } else if (sectionPelayananOtherSessions) {
           sectionPelayananOtherSessions.hidden = true;
@@ -388,7 +390,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       if (!currentPelayananSessions.length) return;
       const latest = currentPelayananSessions[0];
       const fileName = latest.fileName || "Sesi Pelayanan";
-      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnPelayananDeleteActiveSession.disabled = true;
       try {
@@ -426,7 +428,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       }
       const target = currentPelayananSessions.find(s => s.id === selectedId);
       const fileName = target?.fileName || "Sesi Riwayat";
-      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen dari Cloud R2 & Database?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
+      if (!(await window.encoConfirm(`Hapus sesi "${fileName}" secara permanen?`, { title: "Hapus Sesi", confirmText: "Hapus", danger: true }))) return;
 
       btnPelayananDeleteOlderSession.disabled = true;
       try {
@@ -556,14 +558,70 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
     }
   }
 
+  async function fetchDetailViaApiPromptOrState(explicitQuery = null) {
+    let queryStr = String(
+      explicitQuery ||
+        patientState.nomorTiket ||
+        patientState.nik ||
+        excelActivePatient?.nomorTiket ||
+        excelActivePatient?.nik ||
+        ""
+    ).trim();
+
+    if (!queryStr && typeof window.encoPrompt === "function") {
+      const input = await window.encoPrompt(
+        "Masukkan NIK (16 digit) atau Nomor Tiket pasien yang sudah terdaftar di ASIK:",
+        "",
+        { title: "Ambil Data Pasien (API)", confirmText: "Ambil Data" }
+      );
+      if (input === null) return null;
+      queryStr = String(input || "").trim();
+    }
+    if (!queryStr) return null;
+
+    const cleanDigits = queryStr.replace(/\D/g, "");
+    const isNik = cleanDigits.length === 16;
+    const isSchoolGuess = Boolean(
+      excelActivePatient?.sekolah ||
+        String(excelActivePatient?.category || "").toUpperCase() === "SEKOLAH" ||
+        String(patientState.kategori || "").toLowerCase().includes("sekolah")
+    );
+
+    const apiDetail = await sendToBackground({
+      type: "FETCH_PELAYANAN_DETAIL_API",
+      nik: isNik ? cleanDigits : "",
+      ticketNumber: isNik ? "" : queryStr,
+      regId: excelActivePatient?.reg_id || patientState.reg_id || null,
+      isSchool: isSchoolGuess,
+      screeningDate: patientState.attendDate || null
+    });
+    if (!apiDetail?.ok) {
+      throw new Error(apiDetail?.error || "Pasien tidak ditemukan di daftar kunjungan ASIK.");
+    }
+    return apiDetail;
+  }
+
   async function ensureFetchedItems() {
     if (fetchedItems && fetchedItems.length > 0) return fetchedItems;
     try {
       const tabId = await getTabId();
-      const items = await fetchItemsFromTab(tabId);
-      if (items && items.length > 0) {
-        fetchedItems = items;
-        renderProgressItems(fetchedItems);
+      if (typeof tabId === "number" && tabId >= 0) {
+        const items = await fetchItemsFromTab(tabId);
+        if (items && items.length > 0) {
+          fetchedItems = items;
+          renderProgressItems(fetchedItems);
+          return fetchedItems;
+        }
+      }
+      if (window.__ENCO_ANDROID__ && (patientState.nik || patientState.nomorTiket)) {
+        const apiDetail = await fetchDetailViaApiPromptOrState().catch(() => null);
+        if (apiDetail?.items?.length) {
+          if (apiDetail.regId) patientState.reg_id = apiDetail.regId;
+          if (apiDetail.nomorTiket && !patientState.nomorTiket) patientState.nomorTiket = apiDetail.nomorTiket;
+          if (apiDetail.attendDate && !patientState.attendDate) patientState.attendDate = apiDetail.attendDate;
+          fetchedItems = apiDetail.items;
+          renderProgressItems(fetchedItems);
+        }
       }
     } catch (err) {
       console.error("[ensureFetchedItems] error:", err);
@@ -574,10 +632,24 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
   async function applyPatientRecordToForm(matched) {
     if (!matched) return;
     try {
-      if (matched.tanggal_lahir) patientState.tanggalLahir = matched.tanggal_lahir;
-      if (matched.jenis_kelamin) patientState.jenisKelamin = matched.jenis_kelamin;
+      if (matched.tanggal_lahir || matched.tanggalLahir) patientState.tanggalLahir = matched.tanggal_lahir || matched.tanggalLahir;
+      if (matched.jenis_kelamin || matched.jenisKelamin) patientState.jenisKelamin = matched.jenis_kelamin || matched.jenisKelamin;
       if (matched.nik) patientState.nik = matched.nik;
-      if (matched.nama) nameDisplay.textContent = matched.nama;
+      if (matched.nomorTiket || matched.no_tiket || matched.ticket_number) {
+        patientState.nomorTiket = matched.nomorTiket || matched.no_tiket || matched.ticket_number;
+      }
+      if (matched.reg_id || matched.regId) patientState.reg_id = matched.reg_id || matched.regId;
+      if (matched.kategori || matched.category) patientState.kategori = matched.kategori || matched.category;
+      if (matched.attendDate) patientState.attendDate = matched.attendDate;
+      if (matched.nama) {
+        nameDisplay.textContent = matched.nama;
+        nameDisplay.hidden = false;
+      }
+      if (window.__ENCO_ANDROID__) {
+        for (const field of remoteFields) {
+          if (!field.showWhen) fieldMap.get(field.id).hidden = false;
+        }
+      }
       const valuesMap = await recordToFieldValues(matched);
       excelPopulatedFields = new Set(Object.keys(valuesMap).filter(k => Boolean(valuesMap[k])));
       excelExtraCols = Array.isArray(matched._extraExcelCols) ? matched._extraExcelCols : [];
@@ -611,7 +683,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
 
       await ensureFetchedItems();
 
-      noticeBanner.innerHTML = `✓ Form terisi dari file Excel untuk: <strong>${matched.nama || matched.nik}</strong>`;
+      noticeBanner.innerHTML = `✓ Form terisi dari file Excel untuk: <strong>${String(matched.nama || matched.nik || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</strong>`;
       noticeBanner.hidden = false;
       savePopupState();
     } catch (err) {
@@ -655,6 +727,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
           kebugaran: "kebugaran", teskebugaran: "kebugaran", hasilkebugaran: "kebugaran",
           menstruasi: "menstruasi", haid: "menstruasi",
           kacamata: "kacamata", pakaikacamata: "kacamata",
+          hamil: "hamil", sedanghamil: "hamil", statushamil: "hamil", kehamilan: "hamil",
           sekolah: "sekolah", namasekolah: "sekolah",
           kelas: "kelas", tingkat: "kelas",
           statuspernikahan: "status_pernikahan", statuskawin: "status_pernikahan", statusmenikah: "status_pernikahan",
@@ -676,10 +749,15 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
           "sekolah", "namasekolah", "kelas", "tingkat", "kategori", "category",
           "tanggallahir", "tgllahir", "tanggal", "lahir", "dob", "dateofbirth",
           "jeniskelamin", "gender", "kelamin", "jk", "jenis",
-          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "nowhatsapp", "nowhatsappaktif", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "penyandangdisabilitas", "disabilitas", "disability", "hasdisability",
+          "nikwali", "walinik", "namawali", "namalengkapwali", "walifullname",
+          "tanggallahirwali", "tgllahirwali", "walibirthdate",
+          "jeniskelaminwali", "jkwali", "waligender",
+          "nowhatsappwali", "nowawali", "waliphonenumber",
           "provinsi", "province", "kabkota", "kota", "kabupaten", "kab", "city", "kab_kota",
           "kecamatan", "district", "kec", "kelurahan", "desa", "subdistrict", "kel", "desaataukelurahan",
-          "alamat", "detailalamat", "detaildomisili", "address", "domisili", "jalan",
+          "alamat", "detailalamat", "detailalamatdomisili", "detaildomisili", "address", "domisili", "jalan",
           "pekerjaan", "job", "tanggalentry", "tanggalskrining", "tglentry"
         ]);
 
@@ -1138,7 +1216,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       matched = excelPatients.find(p => {
         const excelName = String(p.nama || "").trim().toLowerCase();
         if (!excelName) return false;
-        return excelName === cleanName || excelName.includes(cleanName) || cleanName.includes(excelName);
+        return excelName === cleanName;
       });
     }
 
@@ -1182,7 +1260,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         excelPatientSelect.value = String(matchedIndex);
       }
 
-      noticeBanner.innerHTML = `✓ Form terisi dari file Excel untuk: <strong>${matched.nama || matched.nik}</strong>`;
+      noticeBanner.innerHTML = `✓ Form terisi dari file Excel untuk: <strong>${String(matched.nama || matched.nik || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</strong>`;
       noticeBanner.hidden = false;
       console.log("[Ambil Data] Prefilled from Excel patient row:", matched);
       return true;
@@ -1241,9 +1319,35 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       if (!(await checkDeviceOrSignOut())) return;
       const tabId = await getTabId();
       let res;
+      let apiFetchedDetail = null;
 
-      try {
-        [res] = await chrome.scripting.executeScript({
+      if (window.__ENCO_ANDROID__ || typeof tabId !== "number" || tabId < 0) {
+        try {
+          apiFetchedDetail = await fetchDetailViaApiPromptOrState();
+          if (!apiFetchedDetail) return;
+          res = {
+            result: {
+              name: apiFetchedDetail.name,
+              kategori: apiFetchedDetail.kategori,
+              jenisKelamin: apiFetchedDetail.jenisKelamin,
+              nik: apiFetchedDetail.nik,
+              tanggalLahir: apiFetchedDetail.tanggalLahir,
+              nomorTiket: apiFetchedDetail.nomorTiket,
+              items: apiFetchedDetail.items,
+              style: null
+            }
+          };
+        } catch (err) {
+          if (typeof window.encoToast === "function") {
+            window.encoToast(err?.message || "Gagal mengambil data pasien.", "error", 3500);
+          } else {
+            alert(err?.message || "Gagal mengambil data pasien.");
+          }
+          return void (patientNotice.hidden = false);
+        }
+      } else {
+        try {
+          [res] = await chrome.scripting.executeScript({
           target: { tabId },
           world: "MAIN",
           func: () => {
@@ -1376,8 +1480,9 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
             };
           }
         });
-      } catch {
-        return void (patientNotice.hidden = false);
+        } catch {
+          return void (patientNotice.hidden = false);
+        }
       }
 
       const { name, kategori, jenisKelamin, nik, tanggalLahir, nomorTiket, style, items } = res?.result ?? {};
@@ -1405,12 +1510,17 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         nik: nik ?? "",
         tanggalLahir: tanggalLahir ?? "",
         nomorTiket: nomorTiket ?? "",
-        attendDate: getLocalTodayIso(),
-        domicile: null,
-        job: null,
-        bornDate: null,
-        mobileNumber: null
+        reg_id: apiFetchedDetail?.regId ?? patientState.reg_id ?? null,
+        attendDate: apiFetchedDetail?.attendDate || getLocalTodayIso(),
+        domicile: apiFetchedDetail?.domicile ?? null,
+        job: apiFetchedDetail?.job ?? null,
+        bornDate: apiFetchedDetail?.bornDate ?? null,
+        mobileNumber: apiFetchedDetail?.mobileNumber ?? null
       };
+      if (apiFetchedDetail?.attendDate) {
+        attendDateDisplay.textContent = `Tgl. Hadir: ${formatIsoToDmy(apiFetchedDetail.attendDate)}`;
+        attendDateDisplay.hidden = false;
+      }
 
       for (const field of remoteFields) {
         if (!field.showWhen) fieldMap.get(field.id).hidden = false;
@@ -1458,7 +1568,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         }
         isPrefilling = false;
         evaluateVisibility();
-        noticeBanner.innerHTML = `✓ Form terisi otomatis dari <strong>Sistem</strong> (Hasil Normal) untuk: <strong>${name || "Pasien"}</strong>`;
+        noticeBanner.innerHTML = `✓ Form terisi otomatis dari <strong>Sistem</strong> (Hasil Normal) untuk: <strong>${String(name || "Pasien").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}</strong>`;
         noticeBanner.hidden = false;
         console.log("[Ambil Data] Prefilled from SYSTEM mode (Normal Values) for:", name);
       } else {
@@ -1507,42 +1617,40 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       btnReset.hidden = false;
       btnStart.hidden = false;
 
-      try {
-        const [cacheRes] = await chrome.scripting.executeScript({
-          target: { tabId },
-          world: "MAIN",
-          func: () => {
-            const data = window.__ckgCache?.detailScreening?.data;
-            return data
-              ? {
-                  attend_date: data.treatment?.attend_date ?? null,
-                  domicile: data.domicile ?? null,
-                  job: data.job?.text ?? null,
-                  born_date: data.patient_detail?.patient_born_date ?? null,
-                  mobile_number: data.patient_detail?.patient_mobile_number ?? null
-                }
-              : null;
-          }
-        });
-
-        const cachedData = cacheRes?.result;
-        if (cachedData?.attend_date) {
-          const formattedDate = new Date(cachedData.attend_date).toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
+      if (!apiFetchedDetail && typeof tabId === "number" && tabId >= 0) {
+        try {
+          const [cacheRes] = await chrome.scripting.executeScript({
+            target: { tabId },
+            world: "MAIN",
+            func: () => {
+              const data = window.__ckgCache?.detailScreening?.data;
+              return data
+                ? {
+                    attend_date: data.treatment?.attend_date ?? null,
+                    domicile: data.domicile ?? null,
+                    job: data.job?.text ?? null,
+                    born_date: data.patient_detail?.patient_born_date ?? null,
+                    mobile_number: data.patient_detail?.patient_mobile_number ?? null
+                  }
+                : null;
+            }
           });
-          attendDateDisplay.textContent = `Tgl. Hadir: ${formattedDate}`;
-          attendDateDisplay.hidden = false;
-          patientState.attendDate = cachedData.attend_date;
-        }
 
-        if (cachedData?.domicile) patientState.domicile = cachedData.domicile;
-        if (cachedData?.job) patientState.job = cachedData.job;
-        if (cachedData?.born_date) patientState.bornDate = cachedData.born_date;
-        if (cachedData?.mobile_number) patientState.mobileNumber = cachedData.mobile_number;
-      } catch (err) {
-        console.error("[Ambil Data] attend_date cache read failed:", err.message);
+          const cachedData = cacheRes?.result;
+          if (cachedData?.attend_date) {
+            const formattedDate = formatIsoToDmy(cachedData.attend_date);
+            attendDateDisplay.textContent = `Tgl. Hadir: ${formattedDate}`;
+            attendDateDisplay.hidden = false;
+            patientState.attendDate = cachedData.attend_date;
+          }
+
+          if (cachedData?.domicile) patientState.domicile = cachedData.domicile;
+          if (cachedData?.job) patientState.job = cachedData.job;
+          if (cachedData?.born_date) patientState.bornDate = cachedData.born_date;
+          if (cachedData?.mobile_number) patientState.mobileNumber = cachedData.mobile_number;
+        } catch (err) {
+          console.error("[Ambil Data] attend_date cache read failed:", err.message);
+        }
       }
 
       savePopupState();
@@ -1633,9 +1741,13 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
       const tabId = await getTabId();
       await ensureFetchedItems();
 
-      if (!fetchedItems.length) {
+      if (!fetchedItems.length && !window.__ENCO_ANDROID__) {
         patientNotice.hidden = false;
         console.warn("[Start Otomasi] No items detected on current page.");
+        return;
+      }
+      if (!fetchedItems.length && window.__ENCO_ANDROID__ && !patientState.nik && !patientState.nomorTiket) {
+        patientNotice.hidden = false;
         return;
       }
 
@@ -1687,6 +1799,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         patientData: {
           nik: patientState.nik ?? "",
           nomorTiket: patientState.nomorTiket ?? "",
+          reg_id: patientState.reg_id ?? null,
           nama: nameDisplay.textContent ?? "",
           jenisKelamin: patientState.jenisKelamin ?? "",
           kategori: patientState.kategori ?? "",
@@ -1828,11 +1941,7 @@ export async function init({ checkDeviceOrSignOut, getTabId, sendToBackground, k
         };
 
         if (state.attendDate) {
-          const formattedDate = new Date(state.attendDate).toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-          });
+          const formattedDate = formatIsoToDmy(state.attendDate);
           attendDateDisplay.textContent = `Tgl. Hadir: ${formattedDate}`;
           attendDateDisplay.hidden = false;
         }

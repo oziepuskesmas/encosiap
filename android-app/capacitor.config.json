@@ -1,0 +1,17 @@
+{
+  "appId": "id.web.enco.ckg",
+  "appName": "ENCO",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#090D16"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "CapacitorCookies": {
+      "enabled": true
+    }
+  }
+}

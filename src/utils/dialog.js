@@ -25,6 +25,23 @@ function ensureToastContainer() {
 }
 
 export function encoToast(message, type = "info", durationMs = 3200) {
+  if (typeof window !== "undefined" && window.__ENCO_DESKTOP__ && typeof window.Swal?.fire === "function") {
+    const icon = type === "error" ? "error" : type === "warning" ? "warning" : type === "success" ? "success" : "info";
+    window.Swal.fire({
+      toast: true,
+      position: "bottom",
+      backdrop: false,
+      icon,
+      title: String(message || ""),
+      showConfirmButton: false,
+      timer: durationMs,
+      timerProgressBar: true,
+      customClass: {
+        popup: "enco-swal-popup enco-swal-toast"
+      }
+    });
+    return;
+  }
   const container = ensureToastContainer();
   const palette = {
     success: { bg: "rgba(6, 78, 59, 0.96)", border: "rgba(52, 211, 153, 0.55)", color: "#d1fae5", icon: "✓" },
@@ -75,6 +92,38 @@ export function encoToast(message, type = "info", durationMs = 3200) {
 }
 
 function showModal({ mode = "alert", title = "", message = "", defaultValue = "", confirmText = "OK", cancelText = "Batal", danger = false }) {
+  if (typeof window !== "undefined" && window.__ENCO_DESKTOP__ && typeof window.Swal?.fire === "function") {
+    const msgStr = String(message || "");
+    const isWarn = danger || /hapus|kosongkan|keluar|gagal|error|henti|akhir|banned|paksa/i.test(msgStr);
+    const isSuccess = !isWarn && /berhasil|sukses|selesai|tersimpan/i.test(msgStr);
+    const icon = mode === "confirm"
+      ? (isWarn ? "warning" : "question")
+      : mode === "prompt"
+        ? undefined
+        : (danger ? "error" : isWarn ? "warning" : isSuccess ? "success" : "info");
+
+    return window.Swal.fire({
+      title: title || (mode === "confirm" ? "Konfirmasi" : mode === "prompt" ? "Input" : "Informasi"),
+      text: msgStr,
+      icon,
+      input: mode === "prompt" ? "text" : undefined,
+      inputValue: mode === "prompt" ? String(defaultValue || "") : undefined,
+      showCancelButton: mode === "confirm" || mode === "prompt",
+      confirmButtonText: confirmText,
+      cancelButtonText: cancelText,
+      reverseButtons: true,
+      focusConfirm: mode !== "prompt",
+      customClass: {
+        popup: "enco-swal-popup",
+        confirmButton: isWarn && mode === "confirm" ? "enco-swal-btn-danger" : "enco-swal-btn-primary",
+        cancelButton: "enco-swal-btn-cancel"
+      }
+    }).then((res) => {
+      if (mode === "prompt") return res.isConfirmed ? String(res.value ?? "") : null;
+      if (mode === "confirm") return Boolean(res.isConfirmed);
+      return undefined;
+    });
+  }
   return new Promise((resolve) => {
     const existing = document.getElementById("enco-custom-modal-overlay");
     if (existing) existing.remove();
@@ -349,16 +398,20 @@ export function encoPasswordPrompt({
     okBtn.textContent = confirmText;
     okBtn.style.cssText = "padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(52, 211, 153, 0.55); background: linear-gradient(135deg, #059669, #0d9488); color: #ffffff; font-size: 11.5px; font-weight: 700; cursor: pointer;";
 
+    let verifying = false;
     const submitHandler = async () => {
+      if (closed || verifying) return;
       const val = inputEl.value || "";
       const rem = rememberChk ? !!rememberChk.checked : false;
       if (typeof onVerify === "function") {
+        verifying = true;
         okBtn.disabled = true;
         const prevText = okBtn.textContent;
         okBtn.textContent = "Memeriksa...";
         errEl.style.display = "none";
         try {
           const res = await onVerify(val, rem);
+          if (closed) return;
           if (res?.ok) {
             cleanup({ password: val, remember: rem, result: res });
             return;
@@ -368,9 +421,11 @@ export function encoPasswordPrompt({
           inputEl.focus();
           inputEl.select();
         } catch (err) {
+          if (closed) return;
           errEl.textContent = err?.message || "Gagal memverifikasi sandi.";
           errEl.style.display = "block";
         } finally {
+          verifying = false;
           okBtn.disabled = false;
           okBtn.textContent = prevText;
         }

@@ -4,7 +4,8 @@
  * (Pendaftaran, Pasien / Pelayanan Instan, Pelayanan CKG Utama).
  */
 
-import { getHistory, getActiveLogId, setActiveLogId, formatLogDate } from "./historyService.js";
+import { getHistory, getActiveLogId, setActiveLogId, formatLogDate, getPendingDeletedMap } from "./historyService.js";
+import { formatIsoToDmy } from "./dateUtils.js";
 
 const CKG_API_BASE = "https://ckgbankot.web.id";
 
@@ -239,10 +240,12 @@ export function normalizeReportItem(item, idx, menu = "pasien") {
     if (isWarning || category === "already-screened") {
       tglInput = "-";
     } else if (isSuccess || category === "done") {
-      tglInput = item.dateStr ? item.dateStr.split(",")[0].trim() : new Date().toLocaleDateString("id-ID");
+      tglInput = item.dateStr ? formatIsoToDmy(item.dateStr.split(",")[0].trim()) : formatIsoToDmy(new Date());
     } else {
       tglInput = "-";
     }
+  } else if (tglInput !== "-") {
+    tglInput = formatIsoToDmy(tglInput);
   }
   if (!faskesInput) faskesInput = "BANJARAN KOTA";
   if (!layananInput) layananInput = item.category || "CKG Umum";
@@ -328,12 +331,16 @@ export async function getReportData(menu = "pendaftaran") {
         let targetId = activeId;
         const listRes = await fetch(`${CKG_API_BASE}/api/enco/sessions?petugas=${encodeURIComponent(petugas)}&menu=${encodeURIComponent(menu)}`);
         const listData = await listRes.json();
-        if (listData.success && Array.isArray(listData.data) && listData.data.length > 0) {
-          const matchedSession = listData.data.find(s => s.id === activeId);
+        const pendingDeleted = await getPendingDeletedMap(menu);
+        const activeCloudSessions = Array.isArray(listData.data)
+          ? listData.data.filter(s => s && !pendingDeleted[s.id])
+          : [];
+        if (listData.success && activeCloudSessions.length > 0) {
+          const matchedSession = activeCloudSessions.find(s => s.id === activeId);
           if (matchedSession) {
             targetId = matchedSession.id;
           } else if (!activeId || activeId === "none") {
-            targetId = listData.data[0].id;
+            targetId = activeCloudSessions[0].id;
             await setActiveLogId(menu, targetId);
           } else {
             // Sesi yang dicari sudah dihapus dari cloud

@@ -8,8 +8,11 @@ import { initApiTestTab } from "./tabs/api-test.js";
 import { init as initVpnProxy } from "./tabs/vpnProxy.js";
 import { initDaftarLayani } from "./tabs/daftar-layani.js";
 import { initTatalaksanaLanjutan } from "./tabs/tatalaksana-lanjutan.js";
+import { initScanHasil } from "./tabs/scan-hasil.js";
+import { initRapihkanData } from "./tabs/rapihkan-data.js";
 import {
   getHistory,
+  getLocalHistory,
   deleteLogEntry,
   clearHistory,
   onHistoryChange,
@@ -35,12 +38,30 @@ import {
   loginEncoWeb,
   getLoggedEncoWebSession,
   refreshEncoWebEntitlement,
-  logoutEncoWeb
+  logoutEncoWeb,
+  fetchCkgAnnouncement
 } from "./services/encoWebService.js";
-import { installEncoDialogs, encoConfirm, encoPrompt, encoPasswordPrompt } from "./utils/dialog.js";
+import {
+  fetchAsikCaptcha,
+  autoFillAsikCaptcha,
+  submitAsikLogin,
+  isAsikSessionAlive,
+  getSavedAsikCredentials,
+  saveAsikCredentials,
+  clearAsikCredentials,
+  getAsikAutoLogin,
+  setAsikAutoLogin,
+  getAsikLoginMode,
+  setAsikLoginMode,
+  logoutAsik
+} from "./services/asikLoginService.js";
+import { getApiMode as getAsikApiMode, setApiMode as setAsikApiMode } from "./services/apiClient.js";
+import { installEncoDialogs, encoAlert, encoConfirm, encoPrompt, encoPasswordPrompt, encoToast } from "./utils/dialog.js";
+import { initGlobalDateInputs } from "./services/dateUtils.js";
 
 async function initPopup() {
   installEncoDialogs();
+  initGlobalDateInputs();
   document.getElementById("footer-version").textContent = "Tokozie";
 
   // Bersihkan log history lokal lama agar riwayat 100% bridged dengan ckgbankot Cloud R2
@@ -69,7 +90,6 @@ async function initPopup() {
   const btnRecheckUpdate = document.getElementById("btn-recheck-update");
   const portalScreen = document.getElementById("enco-portal-screen");
   const loginScreen = document.getElementById("enco-login-screen");
-  const webLoginScreen = document.getElementById("enco-web-login-screen");
   let isUiSessionUnlocked = false;
 
   function compareSemver(a, b) {
@@ -85,7 +105,768 @@ async function initPopup() {
     return 0;
   }
 
+  const ENCO_R2_UPDATE_URL = "https://apk.tokozie.web.id/apk/latest.json";
+  const isAndroidApkMode = () => document.documentElement.classList.contains("enco-android-app");
+  const isDesktopAppMode = () => Boolean(window.__ENCO_DESKTOP__) || document.documentElement.classList.contains("enco-desktop-app");
+
+  function showAndroidR2UpdateModal({ localName, remoteName, remoteCode = 0, changelog, apkUrl, sha256 }) {
+    return new Promise((resolve) => {
+      const splashEl = document.getElementById("enco-android-splash");
+      if (splashEl) {
+        splashEl.classList.add("enco-splash--hide");
+        setTimeout(() => splashEl.remove(), 420);
+      }
+      const existing = document.getElementById("enco-r2-update-overlay");
+      if (existing) existing.remove();
+
+      const overlay = document.createElement("div");
+      overlay.id = "enco-r2-update-overlay";
+      overlay.className = "m3-exit-overlay";
+
+      const items = Array.isArray(changelog)
+        ? changelog
+        : String(changelog || "").split(/\r?\n|;/).map(s => s.trim()).filter(Boolean);
+      if (!items.length) {
+        items.push(`Pembaruan aplikasi ENCO ke versi v${remoteName}`);
+      }
+
+      const card = document.createElement("div");
+      card.className = "m3-exit-card m3-r2-update-card";
+
+      const _esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      const header = document.createElement("div");
+      header.className = "m3-exit-header";
+      header.innerHTML = `
+        <div class="m3-exit-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="m3-exit-title">Update APK Tersedia</h3>
+          <div class="m3-r2-version-pill">${String(localName || "").trim() === String(remoteName || "").trim() && Number(remoteCode || 0) > 0 ? `v${_esc(remoteName)} &bull; Update #${_esc(remoteCode)}` : `v${_esc(localName)} &rarr; v${_esc(remoteName)}`}</div>
+        </div>
+      `;
+      card.appendChild(header);
+
+      const notesBox = document.createElement("div");
+      notesBox.className = "m3-r2-changelog";
+      const notesLabel = document.createElement("div");
+      notesLabel.className = "m3-r2-changelog__label";
+      notesLabel.textContent = "Rincian Pembaruan:";
+      notesBox.appendChild(notesLabel);
+
+      const ul = document.createElement("ul");
+      ul.className = "m3-r2-changelog__list";
+      items.forEach(line => {
+        const li = document.createElement("li");
+        li.textContent = line.replace(/^[•\-*]\s*/, "");
+        ul.appendChild(li);
+      });
+      notesBox.appendChild(ul);
+      card.appendChild(notesBox);
+
+      const progressWrap = document.createElement("div");
+      progressWrap.className = "m3-r2-progress";
+      progressWrap.hidden = true;
+      progressWrap.innerHTML = `
+        <div class="m3-r2-progress__bar"><div id="m3-r2-progress-fill" class="m3-r2-progress__fill" style="width: 0%;"></div></div>
+        <div id="m3-r2-progress-text" class="m3-r2-progress__text">Menyiapkan unduhan...</div>
+      `;
+      card.appendChild(progressWrap);
+
+      const errBox = document.createElement("div");
+      errBox.className = "m3-r2-error";
+      errBox.hidden = true;
+      card.appendChild(errBox);
+
+      const actions = document.createElement("div");
+      actions.className = "m3-exit-options";
+
+      const btnAccept = document.createElement("button");
+      btnAccept.id = "btn-r2-accept-update";
+      btnAccept.type = "button";
+      btnAccept.className = "m3-exit-opt m3-exit-opt--primary";
+      btnAccept.innerHTML = `
+        <span class="m3-exit-opt__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </span>
+        <span class="m3-exit-opt__title">Terima &amp; Update</span>
+      `;
+
+      const btnInstallReady = document.createElement("button");
+      btnInstallReady.id = "btn-r2-install-ready";
+      btnInstallReady.type = "button";
+      btnInstallReady.className = "m3-exit-opt m3-exit-opt--primary";
+      btnInstallReady.hidden = true;
+      btnInstallReady.innerHTML = `
+        <span class="m3-exit-opt__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </span>
+        <span class="m3-exit-opt__title">Pasang Sekarang</span>
+      `;
+
+      const btnDecline = document.createElement("button");
+      btnDecline.id = "btn-r2-decline-update";
+      btnDecline.type = "button";
+      btnDecline.className = "m3-exit-opt m3-exit-opt--danger";
+      btnDecline.innerHTML = `
+        <span class="m3-exit-opt__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </span>
+        <span class="m3-exit-opt__title">Tolak &amp; Keluar APK</span>
+      `;
+
+      actions.appendChild(btnAccept);
+      actions.appendChild(btnInstallReady);
+      actions.appendChild(btnDecline);
+      card.appendChild(actions);
+
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      const fillEl = progressWrap.querySelector("#m3-r2-progress-fill");
+      const textEl = progressWrap.querySelector("#m3-r2-progress-text");
+
+      const onProgress = (ev) => {
+        const d = ev?.detail || {};
+        progressWrap.hidden = false;
+        if (fillEl && typeof d.percent === "number") {
+          fillEl.style.width = `${Math.max(4, Math.min(100, d.percent))}%`;
+        }
+        if (textEl && d.message) {
+          textEl.textContent = d.message;
+        }
+      };
+      window.addEventListener("enco-apk-update-progress", onProgress);
+
+      const exitApkNow = async () => {
+        window.__encoExitingAndroidApp = true;
+        window.removeEventListener("enco-apk-update-progress", onProgress);
+        const encoNative = window.Capacitor?.Plugins?.EncoNative;
+        try { await encoNative?.stopBackgroundService?.().catch(() => {}); } catch (_) {}
+        try { await window.__encoReleaseAsikWebView?.().catch(() => {}); } catch (_) {}
+        if (encoNative?.exitApp) {
+          await encoNative.exitApp().catch(() => {});
+        }
+        resolve(false);
+      };
+
+      const handleInstallResult = (res) => {
+        if (res?.needsPermission) {
+          btnAccept.hidden = true;
+          btnInstallReady.hidden = false;
+          btnInstallReady.disabled = false;
+          btnDecline.disabled = false;
+          if (textEl) {
+            textEl.textContent = "Aktifkan izin 'Izinkan dari sumber ini', lalu kembali & tap Pasang Sekarang.";
+          }
+          return;
+        }
+        if (res?.startedInstaller) {
+          btnAccept.hidden = true;
+          btnInstallReady.hidden = false;
+          btnInstallReady.disabled = false;
+          const lbl = btnInstallReady.querySelector(".m3-exit-opt__title");
+          if (lbl) lbl.textContent = "Buka Installer Lagi";
+          btnDecline.disabled = false;
+          if (textEl) {
+            textEl.textContent = "Installer Android terbuka. Tap Update untuk menyelesaikan pembaruan.";
+          }
+        }
+      };
+
+      btnAccept.addEventListener("click", async () => {
+        const encoNative = window.Capacitor?.Plugins?.EncoNative;
+        if (!encoNative?.downloadAndInstallApk) {
+          errBox.textContent = "Modul updater native belum tersedia.";
+          errBox.hidden = false;
+          return;
+        }
+        errBox.hidden = true;
+        btnAccept.disabled = true;
+        btnDecline.disabled = true;
+        progressWrap.hidden = false;
+        if (fillEl) fillEl.style.width = "6%";
+        if (textEl) textEl.textContent = `Mengunduh v${remoteName}...`;
+
+        try {
+          const res = await encoNative.downloadAndInstallApk({ url: apkUrl, sha256 });
+          handleInstallResult(res);
+        } catch (err) {
+          errBox.textContent = err?.message || "Gagal mengunduh pembaruan. Silakan coba lagi.";
+          errBox.hidden = false;
+          btnAccept.disabled = false;
+          const lbl = btnAccept.querySelector(".m3-exit-opt__title");
+          if (lbl) lbl.textContent = "Coba Unduh Lagi";
+          btnDecline.disabled = false;
+        }
+      });
+
+      btnInstallReady.addEventListener("click", async () => {
+        const encoNative = window.Capacitor?.Plugins?.EncoNative;
+        if (!encoNative?.installDownloadedApk) return;
+        errBox.hidden = true;
+        try {
+          const res = await encoNative.installDownloadedApk();
+          handleInstallResult(res);
+        } catch (err) {
+          errBox.textContent = err?.message || "Gagal membuka installer Android.";
+          errBox.hidden = false;
+        }
+      });
+
+      btnDecline.addEventListener("click", () => {
+        btnDecline.disabled = true;
+        btnAccept.disabled = true;
+        btnInstallReady.disabled = true;
+        const lbl = btnDecline.querySelector(".m3-exit-opt__title");
+        if (lbl) lbl.textContent = "Menutup aplikasi...";
+        exitApkNow();
+      });
+    });
+  }
+
+  async function checkAndroidR2Update(customUrl = null) {
+    const encoNative = window.Capacitor?.Plugins?.EncoNative;
+    let localInfo = { versionName: chrome.runtime?.getManifest?.()?.version || "1.1.0", versionCode: 1 };
+    if (encoNative?.getAppInfo) {
+      try {
+        const info = await encoNative.getAppInfo();
+        if (info?.versionName) localInfo = info;
+      } catch (_) {}
+    }
+
+    const baseUrl = customUrl || ENCO_R2_UPDATE_URL;
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    const targetUrl = `${baseUrl}${sep}t=${Date.now()}`;
+    try {
+      let remote = null;
+      if (encoNative?.fetchUpdateManifest) {
+        const res = await encoNative.fetchUpdateManifest({ url: targetUrl });
+        if (!res?.ok || !res?.body) return true;
+        remote = JSON.parse(res.body);
+      } else {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 4500);
+        const res = await fetch(targetUrl, {
+          cache: "no-store",
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return true;
+        remote = await res.json();
+      }
+      const remoteCode = Number(remote?.versionCode || 0);
+      const remoteName = String(remote?.versionName || remote?.version || "").trim();
+      const localCode = Number(localInfo?.versionCode || 0);
+      const localName = String(localInfo?.versionName || "1.1.0").trim();
+      const apkUrl = String(remote?.apkUrl || "").trim();
+
+      const hasNewer = (remoteCode > 0 && localCode > 0 && remoteCode > localCode) ||
+        (remoteName && compareSemver(remoteName, localName) > 0);
+      const isValidUrl = apkUrl.startsWith("https://") || apkUrl.startsWith("http://127.0.0.1");
+
+      if (!hasNewer || !isValidUrl) return true;
+
+      return await showAndroidR2UpdateModal({
+        localName,
+        remoteName: remoteName || `${remoteCode}`,
+        remoteCode,
+        changelog: remote?.changelog,
+        apkUrl: apkUrl.includes("?") ? apkUrl : `${apkUrl}?v=${encodeURIComponent(remoteCode || Date.now())}`,
+        sha256: remote?.sha256 || ""
+      });
+    } catch (_) {
+      return true;
+    }
+  }
+
+  window.__encoCheckApkUpdate = checkAndroidR2Update;
+
+  const ENCO_STARTUP_PERMS_KEY = "enco_startup_perms_done_v1";
+  const ENCO_ANNS_STORAGE_KEY = "enco_announcements_inbox_v1";
+  const ENCO_READ_ANNS_KEY = "enco_read_announcement_ids_v1";
+  const ENCO_NOTIFIED_ANNS_KEY = "enco_notified_announcement_ids_v1";
+
+  function readJsonArrayStorage(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeJsonArrayStorage(key, arr) {
+    try {
+      localStorage.setItem(key, JSON.stringify(arr));
+    } catch (_) {}
+  }
+
+  function syncNotificationBellState() {
+    const inbox = readJsonArrayStorage(ENCO_ANNS_STORAGE_KEY);
+    const readIds = new Set(readJsonArrayStorage(ENCO_READ_ANNS_KEY));
+    const unreadCount = inbox.filter(item => item?.id && !readIds.has(item.id)).length;
+    window.__encoUnreadNotifCount = unreadCount;
+
+    const bellBtn = document.getElementById("m3-header-notif-btn");
+    const badgeEl = document.getElementById("m3-notif-badge");
+    if (bellBtn) {
+      bellBtn.classList.toggle("has-unread", unreadCount > 0);
+      bellBtn.title = unreadCount > 0 ? `${unreadCount} Pengumuman Belum Dibaca` : "Notifikasi & Pengumuman";
+    }
+    if (badgeEl) {
+      badgeEl.hidden = unreadCount === 0;
+      badgeEl.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
+    }
+    return { inbox, unreadCount };
+  }
+
+  window.__encoSyncNotifBell = syncNotificationBellState;
+
+  async function ingestSuperadminAnnouncement(ann, { notifyOs = true, source = "enco" } = {}) {
+    if (!ann || !ann.title || !ann.message) return;
+    const id = String(ann.id || `${source}-${ann.title}-${ann.created_at || ""}`).trim();
+    if (!id) return;
+
+    const isPersonal = String(ann.target_type || "").toUpperCase() === "PERSONAL";
+    const normalized = {
+      id,
+      title: isPersonal && !/^\[Personal\]/i.test(String(ann.title || "")) ? `[Personal] ${String(ann.title).trim()}` : String(ann.title).trim(),
+      message: String(ann.message).trim(),
+      level: String(ann.level || "info").toLowerCase(),
+      target_type: isPersonal ? "PERSONAL" : "GLOBAL",
+      created_at: ann.created_at || new Date().toISOString(),
+      source
+    };
+
+    let inbox = readJsonArrayStorage(ENCO_ANNS_STORAGE_KEY);
+    const existingIdx = inbox.findIndex(item => item?.id === id);
+    if (existingIdx >= 0) {
+      inbox[existingIdx] = normalized;
+    } else {
+      inbox.unshift(normalized);
+    }
+    inbox = inbox.slice(0, 20);
+    writeJsonArrayStorage(ENCO_ANNS_STORAGE_KEY, inbox);
+
+    const notifiedIds = readJsonArrayStorage(ENCO_NOTIFIED_ANNS_KEY);
+    if (!notifiedIds.includes(id)) {
+      notifiedIds.unshift(id);
+      writeJsonArrayStorage(ENCO_NOTIFIED_ANNS_KEY, notifiedIds.slice(0, 50));
+      if (notifyOs && isAndroidApkMode()) {
+        const encoNative = window.Capacitor?.Plugins?.EncoNative;
+        if (encoNative?.showAnnouncementNotification) {
+          encoNative.showAnnouncementNotification({
+            id,
+            title: normalized.title,
+            message: normalized.message,
+            level: normalized.level
+          }).catch(() => {});
+        }
+      } else if (notifyOs && isDesktopAppMode()) {
+        window.encoDesktop?.showNotification?.({
+          title: normalized.title,
+          body: normalized.message
+        })?.catch?.(() => {});
+      }
+    }
+
+    syncNotificationBellState();
+  }
+
+  function formatNotifTimestamp(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function openNotificationsModal() {
+    const existing = document.getElementById("enco-notif-overlay");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+
+    const inbox = readJsonArrayStorage(ENCO_ANNS_STORAGE_KEY);
+    const prevReadIds = new Set(readJsonArrayStorage(ENCO_READ_ANNS_KEY));
+    const newReadIds = Array.from(new Set([...prevReadIds, ...inbox.map(i => i?.id).filter(Boolean)]));
+    writeJsonArrayStorage(ENCO_READ_ANNS_KEY, newReadIds.slice(0, 60));
+    syncNotificationBellState();
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-notif-overlay";
+    overlay.className = "m3-exit-overlay";
+
+    const card = document.createElement("div");
+    card.className = "m3-exit-card m3-notif-card";
+
+    const header = document.createElement("div");
+    header.className = "m3-notif-header";
+    header.innerHTML = `
+      <div class="m3-notif-header__left">
+        <div class="m3-exit-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="m3-exit-title">Pengumuman</h3>
+          <p class="m3-notif-subtitle">Informasi resmi dari Superadmin</p>
+        </div>
+      </div>
+      <button type="button" id="btn-close-notif-modal" class="m3-notif-close" aria-label="Tutup Notifikasi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    `;
+    card.appendChild(header);
+
+    const listWrap = document.createElement("div");
+    listWrap.className = "m3-notif-list";
+
+    if (!inbox.length) {
+      const empty = document.createElement("div");
+      empty.className = "m3-notif-empty";
+      empty.textContent = "Belum ada pengumuman dari Superadmin.";
+      listWrap.appendChild(empty);
+    } else {
+      inbox.forEach(item => {
+        const wasUnread = !prevReadIds.has(item.id);
+        const row = document.createElement("div");
+        row.className = `m3-notif-item${wasUnread ? " is-new" : ""}`;
+
+        const meta = document.createElement("div");
+        meta.className = "m3-notif-item__meta";
+
+        const badge = document.createElement("span");
+        const lvl = String(item.level || "info").toLowerCase();
+        badge.className = `m3-notif-level m3-notif-level--${lvl === "warning" || lvl === "danger" || lvl === "urgent" ? "warn" : "info"}`;
+        badge.textContent = lvl === "warning" || lvl === "urgent" ? "PENTING" : "INFO";
+        meta.appendChild(badge);
+
+        if (wasUnread) {
+          const newTag = document.createElement("span");
+          newTag.className = "m3-notif-new-tag";
+          newTag.textContent = "BARU";
+          meta.appendChild(newTag);
+        }
+
+        const timeEl = document.createElement("span");
+        timeEl.className = "m3-notif-item__time";
+        timeEl.textContent = formatNotifTimestamp(item.created_at);
+        meta.appendChild(timeEl);
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "m3-notif-item__title";
+        titleEl.textContent = item.title;
+
+        const msgEl = document.createElement("div");
+        msgEl.className = "m3-notif-item__msg";
+        msgEl.textContent = item.message;
+
+        row.appendChild(meta);
+        row.appendChild(titleEl);
+        row.appendChild(msgEl);
+        listWrap.appendChild(row);
+      });
+    }
+
+    card.appendChild(listWrap);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    const closeModal = () => {
+      if (overlay.classList.contains("m3-exit-overlay--closing")) return;
+      overlay.classList.add("m3-exit-overlay--closing");
+      setTimeout(() => overlay.remove(), 180);
+    };
+    overlay.__closeNotifModal = closeModal;
+
+    card.querySelector("#btn-close-notif-modal")?.addEventListener("click", closeModal);
+    overlay.addEventListener("click", (ev) => {
+      if (ev.target === overlay) closeModal();
+    });
+  }
+
+  window.__encoOpenNotificationsModal = openNotificationsModal;
+
+  async function openAboutAppModal() {
+    document.getElementById("enco-about-overlay")?.remove();
+
+    const isApk = isAndroidApkMode();
+    const isDesktop = isDesktopAppMode();
+    let versionText = chrome.runtime?.getManifest?.()?.version || "1.1.0";
+    let buildLabel = "";
+    if (isApk) {
+      const encoNative = getEncoNativePlugin();
+      if (encoNative?.getAppInfo) {
+        try {
+          const info = await encoNative.getAppInfo();
+          if (info?.versionName) versionText = String(info.versionName).trim();
+          if (info?.versionCode) buildLabel = ` (Build ${info.versionCode})`;
+        } catch (_) {}
+      }
+    } else if (isDesktop && window.encoDesktop?.getAppInfo) {
+      try {
+        const info = await window.encoDesktop.getAppInfo();
+        if (info?.version) versionText = String(info.version).trim();
+      } catch (_) {}
+    }
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-about-overlay";
+    overlay.className = "m3-exit-overlay enco-about-overlay";
+
+    const card = document.createElement("div");
+    card.className = "m3-exit-card enco-about-card";
+    card.innerHTML = `
+      <div class="m3-notif-header">
+        <div class="m3-notif-header__left">
+          <img src="icons/icon128.png" alt="ENCO" class="enco-about-logo" />
+          <div>
+            <h3 class="m3-exit-title">ENCO</h3>
+            <p class="m3-notif-subtitle">Entry CKG &amp; ASIK Otomatis</p>
+            <span class="m3-r2-version-pill enco-about-version-pill">Versi ${versionText}${buildLabel}</span>
+          </div>
+        </div>
+        <button type="button" id="btn-close-about-modal" class="m3-notif-close" aria-label="Tutup Tentang Aplikasi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="enco-about-desc">
+        Aplikasi otomasi pendaftaran pasien, pelayanan pemeriksaan, One-Stop CKG, dan tatalaksana lanjutan pada platform Sehat Indonesiaku (ASIK).
+      </div>
+      <div class="enco-about-meta">
+        <div class="enco-about-row">
+          <span class="enco-about-row__lbl">Platform</span>
+          <span class="enco-about-row__val">${isApk ? "Android APK" : (isDesktop ? "Windows Desktop" : "Chrome Extension")}</span>
+        </div>
+        <div class="enco-about-row">
+          <span class="enco-about-row__lbl">Versi</span>
+          <span class="enco-about-row__val">v${versionText}${buildLabel}</span>
+        </div>
+        <div class="enco-about-row">
+          <span class="enco-about-row__lbl">Pengembang</span>
+          <span class="enco-about-row__val">Mochamad Fauzie, S.Gz</span>
+        </div>
+        <div class="enco-about-row">
+          <span class="enco-about-row__lbl">Brand</span>
+          <a class="enco-about-row__val enco-about-link" href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer">Tokozie</a>
+        </div>
+      </div>
+      <div class="m3-exit-footer">
+        <button type="button" id="btn-about-dismiss" class="m3-exit-cancel enco-about-dismiss">Tutup</button>
+      </div>
+    `;
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    const closeModal = () => {
+      if (overlay.classList.contains("m3-exit-overlay--closing")) return;
+      overlay.classList.add("m3-exit-overlay--closing");
+      setTimeout(() => overlay.remove(), 180);
+    };
+    overlay.__closeAboutModal = closeModal;
+
+    card.querySelector("#btn-close-about-modal")?.addEventListener("click", closeModal);
+    card.querySelector("#btn-about-dismiss")?.addEventListener("click", closeModal);
+    overlay.addEventListener("click", (ev) => {
+      if (ev.target === overlay) closeModal();
+    });
+  }
+
+  async function ensureAndroidStartupPermissions({ force = false } = {}) {
+    if (!isAndroidApkMode()) return true;
+    const encoNative = window.Capacitor?.Plugins?.EncoNative;
+    if (!encoNative?.getStartupPermissionsStatus || !encoNative?.requestStartupPermissions) return true;
+
+    let status;
+    try {
+      status = await encoNative.getStartupPermissionsStatus();
+    } catch (_) {
+      return true;
+    }
+
+    const alreadyAsked = !force && localStorage.getItem(ENCO_STARTUP_PERMS_KEY) === "1";
+    const needRuntime = !status?.notificationsGranted || !status?.storageGranted;
+    const needUnknownSources = !status?.canInstallPackages;
+    if (alreadyAsked || (!needRuntime && !needUnknownSources)) {
+      return true;
+    }
+
+    const splashEl = document.getElementById("enco-android-splash");
+    if (splashEl) {
+      splashEl.classList.add("enco-splash--hide");
+      setTimeout(() => splashEl.remove(), 420);
+    }
+
+    return await new Promise((resolve) => {
+      const existing = document.getElementById("enco-perms-overlay");
+      if (existing) existing.remove();
+
+      const overlay = document.createElement("div");
+      overlay.id = "enco-perms-overlay";
+      overlay.className = "m3-exit-overlay";
+
+      const card = document.createElement("div");
+      card.className = "m3-exit-card m3-r2-update-card m3-perms-card";
+
+      const renderContent = (st) => {
+        const notifOk = Boolean(st?.notificationsGranted);
+        const storageOk = Boolean(st?.storageGranted);
+        const installOk = Boolean(st?.canInstallPackages);
+        const needAnyInstall = !installOk;
+        const allOk = notifOk && storageOk && installOk;
+
+        card.innerHTML = `
+          <div class="m3-exit-header">
+            <div class="m3-exit-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="m3-exit-title">Izin Aplikasi ENCO</h3>
+              <div class="m3-r2-version-pill">Diperlukan saat awal penggunaan</div>
+            </div>
+          </div>
+          <div class="m3-perms-list">
+            <div class="m3-perm-row">
+              <div class="m3-perm-row__info">
+                <div class="m3-perm-row__title">Izin Notifikasi</div>
+                <div class="m3-perm-row__desc">Menerima pengumuman resmi dari Superadmin</div>
+              </div>
+              <span class="m3-perm-badge ${notifOk ? "is-ok" : "is-pending"}">${notifOk ? "Aktif" : "Belum"}</span>
+            </div>
+            <div class="m3-perm-row">
+              <div class="m3-perm-row__info">
+                <div class="m3-perm-row__title">Penyimpanan &amp; Update APK</div>
+                <div class="m3-perm-row__desc">Mengunduh dan memasang pembaruan APK otomatis</div>
+              </div>
+              <span class="m3-perm-badge ${storageOk && installOk ? "is-ok" : "is-pending"}">${storageOk && installOk ? "Aktif" : "Belum"}</span>
+            </div>
+          </div>
+          <div class="m3-exit-options">
+            ${!allOk ? `
+              <button id="btn-perms-grant" type="button" class="m3-exit-opt m3-exit-opt--primary">
+                <span class="m3-exit-opt__icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                </span>
+                <span class="m3-exit-opt__title">${!notifOk || !storageOk ? "Izinkan Notifikasi & Penyimpanan" : "Izinkan Pasang Update APK"}</span>
+              </button>
+            ` : ""}
+            ${needAnyInstall && (notifOk && storageOk) === false ? `
+              <button id="btn-perms-install-apk" type="button" class="m3-exit-opt">
+                <span class="m3-exit-opt__icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                </span>
+                <span class="m3-exit-opt__title">Aktifkan Izin Pasang APK</span>
+              </button>
+            ` : ""}
+            <button id="btn-perms-done" type="button" class="m3-exit-opt${allOk ? " m3-exit-opt--primary" : ""}">
+              <span class="m3-exit-opt__title">${allOk ? "Lanjutkan" : "Nanti Saja"}</span>
+            </button>
+          </div>
+        `;
+
+        card.querySelector("#btn-perms-grant")?.addEventListener("click", async () => {
+          try {
+            let next = st;
+            if (!notifOk || !storageOk) {
+              next = await encoNative.requestStartupPermissions();
+            } else if (!installOk && encoNative.openInstallUnknownAppsSettings) {
+              await encoNative.openInstallUnknownAppsSettings();
+              return;
+            }
+            renderContent(next);
+            if (next?.notificationsGranted && next?.storageGranted && next?.canInstallPackages) {
+              finish(true);
+            }
+          } catch (_) {}
+        });
+
+        card.querySelector("#btn-perms-install-apk")?.addEventListener("click", async () => {
+          try {
+            await encoNative.openInstallUnknownAppsSettings?.();
+          } catch (_) {}
+        });
+
+        card.querySelector("#btn-perms-done")?.addEventListener("click", () => finish(true));
+      };
+
+      const onVisibilityRefresh = async () => {
+        if (document.visibilityState === "visible") {
+          try {
+            const fresh = await encoNative.getStartupPermissionsStatus();
+            renderContent(fresh);
+            if (fresh?.notificationsGranted && fresh?.storageGranted && fresh?.canInstallPackages) {
+              finish(true);
+            }
+          } catch (_) {}
+        }
+      };
+
+      const finish = (val) => {
+        document.removeEventListener("visibilitychange", onVisibilityRefresh);
+        try { localStorage.setItem(ENCO_STARTUP_PERMS_KEY, "1"); } catch (_) {}
+        if (overlay.classList.contains("m3-exit-overlay--closing")) return;
+        overlay.classList.add("m3-exit-overlay--closing");
+        setTimeout(() => {
+          overlay.remove();
+          resolve(val);
+        }, 180);
+      };
+
+      overlay.__closePermsModal = () => finish(true);
+      document.addEventListener("visibilitychange", onVisibilityRefresh);
+      renderContent(status);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+    });
+  }
+
+  window.__encoCheckStartupPermissions = ensureAndroidStartupPermissions;
+
   async function checkGithubMandatoryUpdate() {
+    if (isDesktopAppMode()) {
+      if (updateScreen) updateScreen.style.display = "none";
+      return true;
+    }
+    if (isAndroidApkMode()) {
+      if (updateScreen) updateScreen.style.display = "none";
+      return await checkAndroidR2Update();
+    }
     if (!updateScreen) return true;
     const manifest = chrome.runtime.getManifest();
     // Jika terpasang dari Chrome Web Store, update dikelola otomatis oleh browser
@@ -134,14 +915,78 @@ async function initPopup() {
     const ok = await checkGithubMandatoryUpdate();
     if (ok) await checkEncoAuth();
   });
-  const btnPortalPuskesmas = document.getElementById("btn-portal-puskesmas");
-  const gateForm = document.getElementById("enco-gate-form");
   const btnBackToPortal = document.getElementById("btn-back-to-portal");
+  const btnCancelOfficerModal = document.getElementById("btn-cancel-officer-modal");
   const officerNameEl = document.getElementById("enco-active-officer-name");
   const officerRoleEl = document.getElementById("enco-active-officer-role");
   const logoutBtn = document.getElementById("btn-enco-logout-trigger");
 
-  btnPortalPuskesmas?.addEventListener("click", async () => {
+  const webLoginForm = document.getElementById("enco-web-login-form");
+  const webEmailEl = document.getElementById("enco-web-email");
+  const webPassWrapEl = document.getElementById("enco-web-pass-wrap");
+  const webPassEl = document.getElementById("enco-web-pass");
+  const bankotHintEl = document.getElementById("enco-bankot-hint");
+  const btnToggleWebPass = document.getElementById("btn-toggle-web-pass");
+  const webRememberEl = document.getElementById("enco-web-remember");
+  const webAlertEl = document.getElementById("enco-web-alert");
+  const webSubmitBtn = document.getElementById("btn-enco-web-submit");
+
+  // Aturan ketat: hanya username persis "bankot" yang diarahkan ke database ckgbankot.
+  const isBankotUsername = raw => String(raw || "").trim().toLowerCase() === "bankot";
+
+  function syncUnifiedLoginFields() {
+    const bankotMode = isBankotUsername(webEmailEl?.value);
+    if (webPassWrapEl) webPassWrapEl.style.display = bankotMode ? "none" : "block";
+    if (webPassEl) webPassEl.required = !bankotMode;
+    if (bankotHintEl) bankotHintEl.style.display = bankotMode ? "block" : "none";
+    if (webSubmitBtn && !webSubmitBtn.disabled) {
+      webSubmitBtn.textContent = bankotMode ? "Lanjut Verifikasi →" : "Masuk Sekarang";
+    }
+  }
+
+  async function restoreUnifiedLoginForm() {
+    if (webAlertEl) webAlertEl.style.display = "none";
+    try {
+      const saved = await chrome.storage.local.get(["enco_web_remember_email", "enco_web_remember_pass"]);
+      if (saved.enco_web_remember_email && webEmailEl && !webEmailEl.value) {
+        webEmailEl.value = saved.enco_web_remember_email;
+      }
+      if (saved.enco_web_remember_pass && webPassEl && !webPassEl.value) {
+        webPassEl.value = saved.enco_web_remember_pass;
+      }
+      if ((saved.enco_web_remember_email || saved.enco_web_remember_pass) && webRememberEl) {
+        webRememberEl.checked = true;
+      }
+    } catch (_) {}
+    syncUnifiedLoginFields();
+  }
+
+  function closeOfficerModal() {
+    if (loginScreen) loginScreen.style.display = "none";
+  }
+
+  btnBackToPortal?.addEventListener("click", closeOfficerModal);
+  btnCancelOfficerModal?.addEventListener("click", closeOfficerModal);
+  loginScreen?.addEventListener("click", ev => {
+    if (ev.target === loginScreen) closeOfficerModal();
+  });
+
+  webEmailEl?.addEventListener("input", () => {
+    if (webAlertEl) webAlertEl.style.display = "none";
+    syncUnifiedLoginFields();
+  });
+
+  const EYE_OPEN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+  const EYE_OFF_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+  btnToggleWebPass?.addEventListener("click", () => {
+    if (!webPassEl) return;
+    const isPass = webPassEl.type === "password";
+    webPassEl.type = isPass ? "text" : "password";
+    btnToggleWebPass.innerHTML = isPass ? EYE_OFF_SVG : EYE_OPEN_SVG;
+  });
+
+  async function runBankotGateFlow() {
     let savedGatePass = "";
     try {
       const data = await chrome.storage.local.get(["enco_gate_saved"]);
@@ -150,7 +995,7 @@ async function initPopup() {
 
     const verified = await encoPasswordPrompt({
       title: "Kata Sandi Gerbang",
-      message: "Masukkan kata sandi Puskesmas Banjaran Kota untuk membuka daftar petugas.",
+      message: "Masukkan kata sandi gerbang untuk membuka daftar petugas.",
       placeholder: "Masukkan sandi gerbang...",
       defaultValue: savedGatePass,
       confirmText: "Lanjut →",
@@ -174,68 +1019,57 @@ async function initPopup() {
     });
 
     if (verified) {
-      if (portalScreen) portalScreen.style.display = "none";
       if (loginScreen) loginScreen.style.display = "flex";
-      initEncoLoginForm();
+      await initEncoLoginForm();
     }
-  });
-
-  btnBackToPortal?.addEventListener("click", () => {
-    if (loginScreen) loginScreen.style.display = "none";
-    if (portalScreen) portalScreen.style.display = "flex";
-  });
-
-  const btnPortalEncoWeb = document.getElementById("btn-portal-enco-web");
-  const btnWebLoginBack = document.getElementById("btn-web-login-back");
-  const webLoginForm = document.getElementById("enco-web-login-form");
-  const webEmailEl = document.getElementById("enco-web-email");
-  const webPassEl = document.getElementById("enco-web-pass");
-  const btnToggleWebPass = document.getElementById("btn-toggle-web-pass");
-  const webRememberEl = document.getElementById("enco-web-remember");
-  const webAlertEl = document.getElementById("enco-web-alert");
-  const webSubmitBtn = document.getElementById("btn-enco-web-submit");
-
-  btnToggleWebPass?.addEventListener("click", () => {
-    if (!webPassEl) return;
-    const isPass = webPassEl.type === "password";
-    webPassEl.type = isPass ? "text" : "password";
-    btnToggleWebPass.textContent = isPass ? "🙈" : "👁";
-  });
-
-  btnPortalEncoWeb?.addEventListener("click", async () => {
-    if (webLoginScreen) webLoginScreen.style.display = "flex";
-    if (webAlertEl) webAlertEl.style.display = "none";
-    try {
-      const saved = await chrome.storage.local.get(["enco_web_remember_email", "enco_web_remember_pass"]);
-      if (saved.enco_web_remember_email && webEmailEl) {
-        webEmailEl.value = saved.enco_web_remember_email;
-      }
-      if (saved.enco_web_remember_pass && webPassEl) {
-        webPassEl.value = saved.enco_web_remember_pass;
-      }
-      if ((saved.enco_web_remember_email || saved.enco_web_remember_pass) && webRememberEl) {
-        webRememberEl.checked = true;
-      }
-    } catch (_) {}
-  });
-
-  btnWebLoginBack?.addEventListener("click", () => {
-    if (webLoginScreen) webLoginScreen.style.display = "none";
-  });
+  }
 
   webLoginForm?.addEventListener("submit", async e => {
     e.preventDefault();
     if (webAlertEl) webAlertEl.style.display = "none";
-    const email = webEmailEl?.value.trim() || "";
+    const username = webEmailEl?.value.trim() || "";
     const pass = webPassEl?.value || "";
+
+    if (!username) {
+      if (webAlertEl) {
+        webAlertEl.textContent = "Username atau email wajib diisi.";
+        webAlertEl.style.display = "block";
+      }
+      return;
+    }
+
+    // Jalur 1 (khusus tepat "bankot"): akses ke database ckgbankot lewat popup gerbang -> pilih petugas -> sandi petugas
+    if (isBankotUsername(username)) {
+      try {
+        if (webRememberEl?.checked) {
+          await chrome.storage.local.set({ enco_web_remember_email: "bankot" });
+          await chrome.storage.local.remove(["enco_web_remember_pass"]);
+        } else {
+          await chrome.storage.local.remove(["enco_web_remember_email", "enco_web_remember_pass"]);
+        }
+      } catch (_) {}
+      await runBankotGateFlow();
+      return;
+    }
+
+    // Jalur 2 (selain "bankot"): akses ke database ENCO (tokozie.web.id) di luar database ckgbankot
+    if (!pass) {
+      if (webAlertEl) {
+        webAlertEl.textContent = "Password wajib diisi.";
+        webAlertEl.style.display = "block";
+      }
+      webPassEl?.focus();
+      return;
+    }
+
     if (webSubmitBtn) {
       webSubmitBtn.disabled = true;
       webSubmitBtn.textContent = "Memverifikasi...";
     }
-    const res = await loginEncoWeb(email, pass);
+    const res = await loginEncoWeb(username, pass);
     if (webSubmitBtn) {
       webSubmitBtn.disabled = false;
-      webSubmitBtn.textContent = "Masuk Sekarang";
+      syncUnifiedLoginFields();
     }
     if (!res.success) {
       if (webAlertEl) {
@@ -244,15 +1078,18 @@ async function initPopup() {
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
+          .replace(/\r?\n/g, "<br>")
           .replace(/\b(EXPIRED)\b/g, '<span style="color: #ef4444; font-weight: 800;">$1</span>');
         webAlertEl.style.display = "block";
       }
       return;
     }
     try {
+      // Pastikan sesi ckgbankot dibersihkan agar benar-benar terpisah ke database ENCO
+      await logoutEnco().catch(() => {});
       if (webRememberEl?.checked) {
         await chrome.storage.local.set({
-          enco_web_remember_email: email,
+          enco_web_remember_email: username,
           enco_web_remember_pass: pass
         });
       } else {
@@ -260,6 +1097,12 @@ async function initPopup() {
       }
     } catch (_) {}
     isUiSessionUnlocked = true;
+    const loginAnns = Array.isArray(res.announcements) && res.announcements.length
+      ? res.announcements
+      : (res.announcement ? [res.announcement] : []);
+    for (const ann of loginAnns) {
+      await ingestSuperadminAnnouncement(ann, { notifyOs: true, source: "enco" });
+    }
     await checkEncoAuth();
   });
 
@@ -277,11 +1120,55 @@ async function initPopup() {
   let encoWebWatchTimer = null;
   let encoWebCheckInFlight = false;
 
+  function isAdminOrSuperadminRole(role) {
+    const r = String(role || "").trim().toUpperCase().replace(/[\s_-]+/g, "");
+    return r === "ADMIN" || r === "SUPERADMIN";
+  }
+
+  function applyEncoWebRoleClasses(role) {
+    const upperRole = String(role || "").trim().toUpperCase();
+    const isSuperadmin = upperRole === "SUPERADMIN";
+    document.body.classList.toggle("enco-non-admin", !isSuperadmin);
+    document.body.classList.toggle("enco-no-ai-config", !isAdminOrSuperadminRole(upperRole));
+    if (officerRoleEl) {
+      officerRoleEl.textContent = isSuperadmin ? "SUPERADMIN" : upperRole === "ADMIN" ? "ADMIN" : "CLIENT";
+    }
+  }
+
   function stopEncoWebLiveWatch() {
     if (encoWebWatchTimer) {
       clearInterval(encoWebWatchTimer);
       encoWebWatchTimer = null;
     }
+  }
+
+  function buildForcedLogoutNotice(status) {
+    const code = String(status?.code || "").toUpperCase();
+    if (/BANNED|SUSPENDED/.test(code)) {
+      const actor = status?.banned_by || "Super Admin";
+      const reason = status?.reason || "Tidak ada keterangan";
+      return {
+        title: "Akun Di Banned",
+        message: status?.error || `Akun Anda di Banned Oleh ${actor}\nReason: ${reason}`
+      };
+    }
+    if (code === "DEVICE_REVOKED") {
+      const actor = status?.kicked_by || "Super Admin";
+      return {
+        title: "Akun Dikeluarkan Paksa",
+        message: status?.error || `Akun Anda di Keluarkan Paksa Oleh ${actor}`
+      };
+    }
+    if (status?.expired || code === "SUBSCRIPTION_EXPIRED" || status?.entitlement?.isExpired) {
+      return {
+        title: "Masa Aktif Habis",
+        message: "Masa Aktif Sudah Habis, Silahkan Perpanjang Masa Aktif Apabila Ingin Menggunakan Lagi"
+      };
+    }
+    return {
+      title: "Sesi Berakhir",
+      message: status?.error || "Sesi berakhir. Silakan login ulang."
+    };
   }
 
   async function verifyEncoWebLive() {
@@ -291,10 +1178,33 @@ async function initPopup() {
     try {
       const status = await refreshEncoWebEntitlement();
       if (status.unauthorized || (status.ok && !status.canOperate)) {
+        const notice = buildForcedLogoutNotice(status);
         stopEncoWebLiveWatch();
         await logoutEncoWeb();
         isUiSessionUnlocked = false;
         await checkEncoAuth();
+        if (webAlertEl) {
+          webAlertEl.style.whiteSpace = "pre-line";
+          webAlertEl.textContent = notice.message;
+          webAlertEl.style.display = "block";
+        }
+        if (isAndroidApkMode()) {
+          const encoNative = window.Capacitor?.Plugins?.EncoNative;
+          if (encoNative?.showAnnouncementNotification) {
+            encoNative.showAnnouncementNotification({
+              id: `forced-${Date.now()}`,
+              title: notice.title,
+              message: notice.message,
+              level: "warning"
+            }).catch(() => {});
+          }
+        } else if (isDesktopAppMode()) {
+          window.encoDesktop?.showNotification?.({
+            title: notice.title,
+            body: notice.message
+          })?.catch?.(() => {});
+        }
+        encoAlert(notice.message, { title: notice.title, danger: true, confirmText: "OK" }).catch(() => {});
         return;
       }
       const officerPuskesmasEl = document.getElementById("enco-active-officer-puskesmas");
@@ -302,8 +1212,15 @@ async function initPopup() {
         officerPuskesmasEl.textContent = formatMasaAktifText(status.entitlement);
       }
       if (status.ok && status.user) {
-        document.body.classList.toggle("enco-non-admin", status.user.role !== "SUPERADMIN");
-        if (officerRoleEl) officerRoleEl.textContent = status.user.role === "SUPERADMIN" ? "SUPERADMIN" : "CLIENT";
+        applyEncoWebRoleClasses(status.user.role);
+      }
+      if (status.ok) {
+        const liveAnns = Array.isArray(status.announcements) && status.announcements.length
+          ? status.announcements
+          : (status.announcement ? [status.announcement] : []);
+        for (const ann of liveAnns) {
+          ingestSuperadminAnnouncement(ann, { notifyOs: true, source: "enco" }).catch(() => {});
+        }
       }
     } finally {
       encoWebCheckInFlight = false;
@@ -339,24 +1256,21 @@ async function initPopup() {
     if (!isUiSessionUnlocked || (!hasCkg && !hasWeb)) {
       stopEncoWebLiveWatch();
       document.body.classList.remove("enco-web-mode", "enco-non-admin");
+      document.body.classList.add("enco-no-ai-config");
       if (mainScreen) {
         mainScreen.hidden = true;
         mainScreen.style.display = "none";
       }
       if (loginScreen) loginScreen.style.display = "none";
-      if (webLoginScreen) webLoginScreen.style.display = "none";
       if (portalScreen) {
         portalScreen.style.display = "flex";
-      } else if (loginScreen) {
-        loginScreen.style.display = "flex";
-        initEncoLoginForm();
+        await restoreUnifiedLoginForm();
       }
       return false;
     }
 
     if (portalScreen) portalScreen.style.display = "none";
     if (loginScreen) loginScreen.style.display = "none";
-    if (webLoginScreen) webLoginScreen.style.display = "none";
     if (mainScreen) {
       mainScreen.hidden = false;
       mainScreen.style.display = "block";
@@ -365,18 +1279,31 @@ async function initPopup() {
     if (hasCkg) {
       stopEncoWebLiveWatch();
       document.body.classList.remove("enco-web-mode", "enco-non-admin");
+      document.body.classList.toggle("enco-no-ai-config", !isAdminOrSuperadminRole(user?.role));
       if (officerNameEl) officerNameEl.textContent = user.nama_user;
       if (officerRoleEl) officerRoleEl.textContent = user.role || "Petugas";
       if (officerPuskesmasEl) officerPuskesmasEl.textContent = "🏥 Puskesmas Banjaran Kota";
+      fetchCkgAnnouncement()
+        .then(ann => { if (ann) ingestSuperadminAnnouncement(ann, { notifyOs: true, source: "ckgbankot" }); })
+        .catch(() => {});
     } else if (hasWeb) {
       document.body.classList.add("enco-web-mode");
-      document.body.classList.toggle("enco-non-admin", webSession.user?.role !== "SUPERADMIN");
+      applyEncoWebRoleClasses(webSession.user?.role);
       if (officerNameEl) officerNameEl.textContent = webSession.tenant?.name || webSession.user?.full_name || "ENCO Client";
-      if (officerRoleEl) officerRoleEl.textContent = webSession.user?.role === "SUPERADMIN" ? "SUPERADMIN" : "CLIENT";
       if (officerPuskesmasEl) officerPuskesmasEl.textContent = formatMasaAktifText(webSession.entitlement);
+      const sessAnns = Array.isArray(webSession.announcements) && webSession.announcements.length
+        ? webSession.announcements
+        : (webSession.announcement ? [webSession.announcement] : []);
+      for (const ann of sessAnns) {
+        ingestSuperadminAnnouncement(ann, { notifyOs: true, source: "enco" }).catch(() => {});
+      }
       verifyEncoWebLive();
       startEncoWebLiveWatch();
     }
+    try {
+      if (typeof renderHistorySidebar === "function") renderHistorySidebar(currentTabKey);
+      if (typeof updateReportBadge === "function") updateReportBadge(currentReportMenu);
+    } catch (_) {}
     return true;
   }
 
@@ -388,44 +1315,56 @@ async function initPopup() {
     }
   });
 
+  let officerListState = { allUsers: [], selectedUserObj: null };
+
   async function initEncoLoginForm() {
     const userSelect = document.getElementById("enco-login-select-user");
     const comboInput = document.getElementById("enco-login-user-combo");
-    const comboToggle = document.getElementById("enco-login-combo-toggle");
-    const dropdown = document.getElementById("enco-login-user-dropdown");
+    const listBox = document.getElementById("enco-login-user-dropdown");
     const rememberOfficer = document.getElementById("enco-login-remember");
     const loginForm = document.getElementById("enco-login-form");
     const alertBox = document.getElementById("enco-login-alert");
     const submitBtn = document.getElementById("btn-enco-login-submit");
     const spinner = document.getElementById("enco-login-spinner");
 
-    if (!userSelect || !comboInput || !dropdown || !loginForm) return;
+    if (!userSelect || !comboInput || !listBox || !loginForm) return;
 
-    let allUsers = [];
-    let selectedUserObj = null;
-
-    function applyOfficerSelection(userObj) {
-      selectedUserObj = userObj || null;
-      if (!userObj) {
-        userSelect.value = "";
-        return;
-      }
-      userSelect.value = userObj.nama_user;
-      comboInput.value = `${userObj.nama_user}${userObj.role && userObj.role !== "Petugas" ? " (" + userObj.role + ")" : ""}`;
+    function showAlert(msg, type) {
+      if (!alertBox) return;
+      alertBox.textContent = msg;
+      alertBox.style.display = "block";
+      alertBox.style.background = type === "error" ? "rgba(239, 68, 68, 0.2)" : "rgba(16, 185, 129, 0.2)";
+      alertBox.style.border = type === "error" ? "1px solid rgba(239, 68, 68, 0.5)" : "1px solid rgba(16, 185, 129, 0.5)";
+      alertBox.style.color = type === "error" ? "#fca5a5" : "#6ee7b7";
     }
 
-    function renderDropdown(filterText = "") {
+    function hideAlert() {
+      if (alertBox) alertBox.style.display = "none";
+    }
+
+    function applyOfficerSelection(userObj) {
+      officerListState.selectedUserObj = userObj || null;
+      userSelect.value = userObj ? userObj.nama_user : "";
+    }
+
+    function renderOfficerList(filterText = "") {
       const q = String(filterText || "").trim().toLowerCase();
       const filtered = q
-        ? allUsers.filter(u => String(u.nama_user || "").toLowerCase().includes(q) || String(u.role || "").toLowerCase().includes(q))
-        : allUsers;
+        ? officerListState.allUsers.filter(
+            u =>
+              String(u.nama_user || "").toLowerCase().includes(q) ||
+              String(u.role || "").toLowerCase().includes(q)
+          )
+        : officerListState.allUsers;
 
-      dropdown.innerHTML = "";
+      listBox.innerHTML = "";
       if (!filtered.length) {
         const empty = document.createElement("div");
-        empty.textContent = "Tidak ada nama petugas cocok";
-        empty.style.cssText = "padding: 8px 10px; font-size: 11px; color: #94a3b8; text-align: center;";
-        dropdown.appendChild(empty);
+        empty.textContent = officerListState.allUsers.length
+          ? "Tidak ada nama petugas cocok"
+          : "Daftar petugas belum tersedia";
+        empty.style.cssText = "padding: 14px 10px; font-size: 11px; color: #94a3b8; text-align: center;";
+        listBox.appendChild(empty);
         return;
       }
 
@@ -433,20 +1372,32 @@ async function initPopup() {
         const item = document.createElement("button");
         item.type = "button";
         const isSelected = userSelect.value === u.nama_user;
-        item.style.cssText = `width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border: none; border-radius: 7px; background: ${isSelected ? "rgba(16, 185, 129, 0.2)" : "transparent"}; color: #f8fafc; font-size: 11.5px; text-align: left; cursor: pointer;`;
-        item.innerHTML = `
-          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${u.nama_user}${u.role && u.role !== "Petugas" ? ` <span style="color:#94a3b8;">(${u.role})</span>` : ""}</span>
-          ${u.need_password ? '<span style="font-size:9.5px; color:#fbbf24; flex-shrink:0;">🔒</span>' : ""}
-        `;
-        item.addEventListener("mouseenter", () => { item.style.background = "rgba(16, 185, 129, 0.16)"; });
-        item.addEventListener("mouseleave", () => { item.style.background = isSelected ? "rgba(16, 185, 129, 0.2)" : "transparent"; });
+        item.className = `enco-officer-item${isSelected ? " is-selected" : ""}`;
+        const label = document.createElement("span");
+        label.style.cssText = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+        label.textContent = u.nama_user + (u.role && u.role !== "Petugas" ? ` (${u.role})` : "");
+        item.appendChild(label);
+
+        if (u.need_password) {
+          const lock = document.createElement("span");
+          lock.textContent = "🔒";
+          lock.title = "Memerlukan kata sandi akun";
+          lock.style.cssText = "font-size: 10px; color: #fbbf24; flex-shrink: 0;";
+          item.appendChild(lock);
+        }
+
         item.addEventListener("click", () => {
-          applyOfficerSelection(u, true);
-          dropdown.style.display = "none";
+          hideAlert();
+          applyOfficerSelection(u);
+          renderOfficerList(comboInput.value);
         });
-        dropdown.appendChild(item);
+        listBox.appendChild(item);
       });
     }
+
+    hideAlert();
+    comboInput.value = "";
+    listBox.innerHTML = `<div style="padding: 14px 10px; font-size: 11px; color: #94a3b8; text-align: center;">Memuat daftar petugas...</div>`;
 
     try {
       const [users, savedObj] = await Promise.all([
@@ -454,70 +1405,54 @@ async function initPopup() {
         chrome.storage.local.get(["enco_saved_officer"]).catch(() => ({}))
       ]);
       if (users && users.length > 0) {
-        allUsers = users;
-        comboInput.placeholder = `Cari atau pilih pegawai (${users.length})...`;
+        officerListState.allUsers = users;
+        comboInput.placeholder = `Cari nama petugas (${users.length})...`;
         const savedName = savedObj?.enco_saved_officer || "";
         const savedUser = savedName ? users.find(u => u.nama_user === savedName) : null;
-        if (rememberOfficer && savedUser) rememberOfficer.checked = true;
-        applyOfficerSelection(savedUser, false);
-        renderDropdown("");
+        if (rememberOfficer) rememberOfficer.checked = Boolean(savedUser);
+        applyOfficerSelection(savedUser);
+        renderOfficerList("");
       } else {
-        comboInput.placeholder = "Gagal memuat pegawai (periksa koneksi)";
+        officerListState.allUsers = [];
+        applyOfficerSelection(null);
+        comboInput.placeholder = "Gagal memuat petugas (periksa koneksi)";
+        renderOfficerList("");
       }
     } catch (e) {
+      officerListState.allUsers = [];
+      applyOfficerSelection(null);
       comboInput.placeholder = `Error: ${e.message}`;
+      renderOfficerList("");
     }
 
-    if (loginForm.dataset.bound === "1") return;
+    if (loginForm.dataset.bound === "1") {
+      comboInput.focus();
+      return;
+    }
     loginForm.dataset.bound = "1";
 
-    comboInput.addEventListener("focus", () => {
-      renderDropdown(userSelect.value ? "" : comboInput.value);
-      dropdown.style.display = "block";
-    });
-
     comboInput.addEventListener("input", () => {
-      if (userSelect.value) {
-        applyOfficerSelection(null);
-      }
-      renderDropdown(comboInput.value);
-      dropdown.style.display = "block";
-    });
-
-    comboToggle?.addEventListener("click", () => {
-      const willOpen = dropdown.style.display === "none";
-      if (willOpen) {
-        renderDropdown(userSelect.value ? "" : comboInput.value);
-        dropdown.style.display = "block";
-        comboInput.focus();
-      } else {
-        dropdown.style.display = "none";
-      }
-    });
-
-    document.addEventListener("click", (ev) => {
-      if (!dropdown.contains(ev.target) && ev.target !== comboInput && ev.target !== comboToggle) {
-        dropdown.style.display = "none";
-      }
+      renderOfficerList(comboInput.value);
     });
 
     loginForm.onsubmit = async (e) => {
       e.preventDefault();
       const namaUser = userSelect.value;
+      const selectedObj = officerListState.selectedUserObj;
 
       if (!namaUser) {
-        showAlert("Silakan pilih Nama Pegawai!", "error");
+        showAlert("Silakan pilih nama petugas terlebih dahulu!", "error");
         return;
       }
 
       hideAlert();
       let loggedUser = null;
 
-      if (selectedUserObj?.need_password) {
+      if (selectedObj?.need_password) {
         const promptRes = await encoPasswordPrompt({
           title: "Kata Sandi Petugas",
           message: `Masukkan kata sandi untuk akun:\n${namaUser}`,
-          placeholder: "Masukkan kata sandi...",
+          placeholder: "Masukkan kata sandi petugas...",
           confirmText: "Masuk →",
           onVerify: async (pass) => {
             const r = await loginEnco(namaUser, pass);
@@ -541,6 +1476,8 @@ async function initPopup() {
       }
 
       try {
+        // Pastikan sesi ENCO Web dibersihkan agar akses 100% ke database ckgbankot
+        await logoutEncoWeb().catch(() => {});
         if (rememberOfficer?.checked) {
           await chrome.storage.local.set({ enco_saved_officer: namaUser });
         } else {
@@ -550,27 +1487,18 @@ async function initPopup() {
       isUiSessionUnlocked = true;
       showAlert(`Login berhasil sebagai ${loggedUser.nama_user}`, "success");
       setTimeout(() => {
+        closeOfficerModal();
         checkEncoAuth();
-      }, 300);
+      }, 250);
     };
 
-    function showAlert(msg, type) {
-      if (!alertBox) return;
-      alertBox.textContent = msg;
-      alertBox.style.display = "block";
-      alertBox.style.background = type === "error" ? "rgba(239, 68, 68, 0.2)" : "rgba(16, 185, 129, 0.2)";
-      alertBox.style.border = type === "error" ? "1px solid rgba(239, 68, 68, 0.5)" : "1px solid rgba(16, 185, 129, 0.5)";
-      alertBox.style.color = type === "error" ? "#fca5a5" : "#6ee7b7";
-    }
-
-    function hideAlert() {
-      if (alertBox) alertBox.style.display = "none";
-    }
+    comboInput.focus();
   }
 
-  // Cek update wajib dari GitHub saat ekstensi dibuka, lalu cek otentikasi portal/login
+  // Cek update APK R2, lalu minta izin startup Notifikasi/Penyimpanan (1x awal), lalu cek otentikasi portal/login
   const canProceed = await checkGithubMandatoryUpdate();
   if (canProceed) {
+    await ensureAndroidStartupPermissions();
     await checkEncoAuth();
   }
 
@@ -674,7 +1602,9 @@ async function initPopup() {
     pengaturan: "PENGATURAN",
     "vpn-proxy": "VPN & ANTI-429",
     "daftar-layani": "ONE-STOP CKG",
-    "tatalaksana-lanjutan": "TATALAKSANA LANJUTAN"
+    "tatalaksana-lanjutan": "TATALAKSANA LANJUTAN (BETA)",
+    "scan-hasil": "SCAN HASIL VALID ASIK",
+    "rapihkan-data": "RAPIHKAN DATA"
   };
 
   const TAB_MENU_MAP = {
@@ -685,8 +1615,16 @@ async function initPopup() {
   };
 
   let currentTabKey = "home";
-  let currentMenu = "pelayanan";
+  let currentMenu = "pendaftaran";
   let currentReportMenu = "pendaftaran";
+  const MENU_LABEL_MAP = {
+    pendaftaran: "PENDAFTARAN",
+    pasien: "PASIEN",
+    pelayanan: "PELAYANAN"
+  };
+  let historyCloseTimer = null;
+  let reportCloseTimer = null;
+  let backdropCloseTimer = null;
   let activeReportFilter = "all";
   let reportSearchQuery = "";
   let currentReportData = null;
@@ -788,6 +1726,8 @@ async function initPopup() {
     const tabVpnProxy = document.getElementById("tab-vpn-proxy");
     const tabDaftarLayani = document.getElementById("tab-daftar-layani");
     const tabTatalaksanaLanjutan = document.getElementById("tab-tatalaksana-lanjutan");
+    const tabScanHasil = document.getElementById("tab-scan-hasil");
+    const tabRapihkanData = document.getElementById("tab-rapihkan-data");
 
     if (tabPendaftaran) tabPendaftaran.hidden = isHome || tabId !== "pendaftaran";
     if (tabOtomasi) tabOtomasi.hidden = isHome || tabId !== "otomasi";
@@ -798,9 +1738,14 @@ async function initPopup() {
     if (tabVpnProxy) tabVpnProxy.hidden = isHome || tabId !== "vpn-proxy";
     if (tabDaftarLayani) tabDaftarLayani.hidden = isHome || tabId !== "daftar-layani";
     if (tabTatalaksanaLanjutan) tabTatalaksanaLanjutan.hidden = isHome || tabId !== "tatalaksana-lanjutan";
+    if (tabScanHasil) tabScanHasil.hidden = isHome || tabId !== "scan-hasil";
+    if (tabRapihkanData) tabRapihkanData.hidden = isHome || tabId !== "rapihkan-data";
 
     if (tabId === "vpn-proxy" && vpnProxyTab?.refreshUI) {
       try { vpnProxyTab.refreshUI(); } catch (_) { }
+    }
+    if (tabId === "scan-hasil" && scanHasilTab?.refreshPortalBadge) {
+      try { scanHasilTab.refreshPortalBadge(); } catch (_) { }
     }
 
     if (btnFooter) {
@@ -868,6 +1813,10 @@ async function initPopup() {
       const targetTab = tile.dataset.tab;
       if (targetTab) switchTab(targetTab);
     });
+  });
+
+  document.getElementById("btn-about-app")?.addEventListener("click", () => {
+    openAboutAppModal();
   });
 
   if (btnBackToMenu) {
@@ -968,6 +1917,31 @@ async function initPopup() {
     console.error("[initTatalaksanaLanjutan] error:", err);
   }
 
+  let scanHasilTab = null;
+  try {
+    scanHasilTab = initScanHasil();
+  } catch (err) {
+    console.error("[initScanHasil] error:", err);
+  }
+
+  try {
+    initRapihkanData({
+      onSendToTab: async ({ targetTab, category, patients, fileName }) => {
+        if (targetTab === "daftar-layani" && daftarLayaniTab?.loadExternalPatients) {
+          await daftarLayaniTab.loadExternalPatients({ patients, category, fileName });
+          switchTab("daftar-layani");
+          window.encoToast?.(`Berhasil kirim ${patients.length} pasien ke One-Stop CKG.`, "success", 2800);
+        } else if (targetTab === "pendaftaran" && pendaftaranTab?.loadExternalPatients) {
+          await pendaftaranTab.loadExternalPatients({ patients, category, fileName });
+          switchTab("pendaftaran");
+          window.encoToast?.(`Berhasil kirim ${patients.length} pasien ke Pendaftaran.`, "success", 2800);
+        }
+      }
+    });
+  } catch (err) {
+    console.error("[initRapihkanData] error:", err);
+  }
+
   const btnToggleHistory = document.getElementById("btn-toggle-history");
   const btnCloseHistory = document.getElementById("btn-close-history");
   const historyBackdrop = document.getElementById("history-backdrop");
@@ -981,6 +1955,7 @@ async function initPopup() {
   const reportSidebar = document.getElementById("report-sidebar");
   const btnExportReportExcel = document.getElementById("btn-export-report-excel");
   const btnCopyReport = document.getElementById("btn-copy-report");
+  const btnClearReport = document.getElementById("btn-clear-report");
   const reportSearchInput = document.getElementById("report-search-input");
   const btnClearReportSearch = document.getElementById("btn-clear-report-search");
   const reportFilterYearEl = document.getElementById("report-filter-year");
@@ -994,9 +1969,15 @@ async function initPopup() {
   let reportFilterDate = "";
 
   function openReportDrawer() {
-    closeHistoryDrawer();
+    if (reportCloseTimer) { clearTimeout(reportCloseTimer); reportCloseTimer = null; }
+    if (backdropCloseTimer) { clearTimeout(backdropCloseTimer); backdropCloseTimer = null; }
+    closeHistoryDrawer({ keepBackdrop: true });
     if (!reportSidebar) return;
+    document.querySelectorAll(".report-nav-tab").forEach(t => {
+      t.classList.toggle("report-nav-tab--active", t.dataset.reportMenu === currentReportMenu);
+    });
     reportSidebar.hidden = false;
+    void reportSidebar.offsetWidth;
     reportSidebar.classList.add("report-sidebar--open");
     if (historyBackdrop) {
       historyBackdrop.hidden = false;
@@ -1007,23 +1988,27 @@ async function initPopup() {
     renderReportSidebar(currentReportMenu);
   }
 
-  function closeReportDrawer() {
+  function closeReportDrawer({ keepBackdrop = false } = {}) {
     if (!reportSidebar) return;
+    if (reportCloseTimer) { clearTimeout(reportCloseTimer); reportCloseTimer = null; }
     reportSidebar.classList.remove("report-sidebar--open");
-    setTimeout(() => {
+    reportCloseTimer = setTimeout(() => {
+      reportCloseTimer = null;
       if (!reportSidebar.classList.contains("report-sidebar--open")) {
         reportSidebar.hidden = true;
       }
-    }, 280);
-    if (historyBackdrop) {
+    }, 240);
+    if (historyBackdrop && !keepBackdrop) {
       const historySidebar = document.getElementById("history-sidebar");
       if (!historySidebar?.classList.contains("history-sidebar--open")) {
+        if (backdropCloseTimer) { clearTimeout(backdropCloseTimer); backdropCloseTimer = null; }
         historyBackdrop.classList.remove("history-backdrop--open");
-        setTimeout(() => {
+        backdropCloseTimer = setTimeout(() => {
+          backdropCloseTimer = null;
           if (!reportSidebar.classList.contains("report-sidebar--open") && !historySidebar?.classList.contains("history-sidebar--open")) {
             historyBackdrop.hidden = true;
           }
-        }, 260);
+        }, 240);
       }
     }
   }
@@ -1154,6 +2139,38 @@ async function initPopup() {
           btnCopyReport.style.borderColor = "";
           btnCopyReport.style.color = "";
         }, 1800);
+      }
+    });
+  }
+
+  // Clear / Delete All report & active queue for the selected report menu
+  if (btnClearReport) {
+    btnClearReport.addEventListener("click", async () => {
+      if (await encoConfirm(`Bersihkan seluruh laporan dan riwayat untuk menu ${currentReportMenu.toUpperCase()}?`, { title: "Bersihkan Laporan", confirmText: "Bersihkan Semua", danger: true })) {
+        reportRenderGen++;
+        cachedBadgeStats = null;
+        cachedBadgeMenu = null;
+        cachedBadgeTime = 0;
+        currentReportData = {
+          menu: currentReportMenu,
+          items: [],
+          stats: { total: 0, success: 0, error: 0, warning: 0, pending: 0 },
+          reportTimestamp: ""
+        };
+        const sOk = document.getElementById("report-stat-success");
+        const sErr = document.getElementById("report-stat-error");
+        const sWarn = document.getElementById("report-stat-warning");
+        const sTot = document.getElementById("report-stat-total");
+        if (sOk) sOk.textContent = "0";
+        if (sErr) sErr.textContent = "0";
+        if (sWarn) sWarn.textContent = "0";
+        if (sTot) sTot.textContent = "0";
+        renderReportItemsList();
+
+        await clearHistory(currentReportMenu);
+        await renderReportSidebar(currentReportMenu);
+        await updateReportBadge(currentReportMenu);
+        renderHistorySidebar(currentTabKey);
       }
     });
   }
@@ -1433,31 +2450,32 @@ async function initPopup() {
         `;
       }
 
+      const _escR = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
       card.innerHTML = `
         <div class="report-card__header">
           <div class="report-card__title-row">
-            <span class="report-card__num">#${item.index}</span>
-            <span class="report-card__name" title="${item.nama}">${item.nama}</span>
+            <span class="report-card__num">#${_escR(item.index)}</span>
+            <span class="report-card__name" title="${_escR(item.nama)}">${_escR(item.nama)}</span>
           </div>
-          <span class="badge ${item.badgeClass}">${item.statusLabel}</span>
+          <span class="badge ${_escR(item.badgeClass)}">${_escR(item.statusLabel)}</span>
         </div>
         <div class="report-card__meta-row">
           <div class="report-card__meta-item">
             <span>NIK:</span>
-            <strong class="report-card__meta-nik">${item.nik}</strong>
+            <strong class="report-card__meta-nik">${_escR(item.nik)}</strong>
           </div>
-          ${item.category ? `<div class="report-card__meta-item"><span>Kat:</span> <strong>${item.category}</strong></div>` : ""}
-          ${item.sekolah ? `<div class="report-card__meta-item"><span>Sekolah:</span> <strong>${item.sekolah}</strong></div>` : ""}
-          ${item.ticketNumber ? `<div class="report-card__ticket"><span>Tiket:</span> #${item.ticketNumber}</div>` : ""}
+          ${item.category ? `<div class="report-card__meta-item"><span>Kat:</span> <strong>${_escR(item.category)}</strong></div>` : ""}
+          ${item.sekolah ? `<div class="report-card__meta-item"><span>Sekolah:</span> <strong>${_escR(item.sekolah)}</strong></div>` : ""}
+          ${item.ticketNumber ? `<div class="report-card__ticket"><span>Tiket:</span> #${_escR(item.ticketNumber)}</div>` : ""}
           <div class="report-card__meta-item" style="color: #64748b; font-size: 10px;">
-            <span>🕒</span> <span>${item.waktuEksekusi || ''}</span>
+            <span>🕒</span> <span>${_escR(item.waktuEksekusi || '')}</span>
           </div>
         </div>
         <div class="report-reason-box ${reasonBoxClass}">
           <span class="report-reason-icon">${reasonIcon}</span>
           <div class="report-reason-text">
-            <strong class="report-reason-title">${reasonTitle}</strong>
-            <span>${item.reason}</span>
+            <strong class="report-reason-title">${_escR(reasonTitle)}</strong>
+            <span>${_escR(item.reason)}</span>
             ${warningExtra}
           </div>
         </div>
@@ -1485,11 +2503,10 @@ async function initPopup() {
     }
   }
 
-  let isRenderingReportSidebar = false;
+  let reportRenderGen = 0;
 
   async function renderReportSidebar(menu = currentReportMenu) {
-    if (isRenderingReportSidebar) return;
-    isRenderingReportSidebar = true;
+    const myGen = ++reportRenderGen;
     try {
       currentReportMenu = menu;
 
@@ -1503,7 +2520,10 @@ async function initPopup() {
         subTitleEl.textContent = `Analisis: ${menu.toUpperCase()}`;
       }
 
-      currentReportData = await getReportData(menu);
+      const data = await getReportData(menu);
+      if (myGen !== reportRenderGen) return;
+
+      currentReportData = data;
       const { stats, sourceName } = currentReportData;
 
       // Update metric numbers
@@ -1522,16 +2542,19 @@ async function initPopup() {
       updateReportBadge(menu);
       reportCurrentPage = 1;
       renderReportItemsList();
-    } finally {
-      isRenderingReportSidebar = false;
+    } catch (err) {
+      console.warn("[renderReportSidebar] error:", err);
     }
   }
 
   function openHistoryDrawer() {
-    closeReportDrawer();
+    if (historyCloseTimer) { clearTimeout(historyCloseTimer); historyCloseTimer = null; }
+    if (backdropCloseTimer) { clearTimeout(backdropCloseTimer); backdropCloseTimer = null; }
+    closeReportDrawer({ keepBackdrop: true });
     const sidebar = document.getElementById("history-sidebar");
     if (!sidebar) return;
     sidebar.hidden = false;
+    void sidebar.offsetWidth;
     sidebar.classList.add("history-sidebar--open");
     if (historyBackdrop) {
       historyBackdrop.hidden = false;
@@ -1539,30 +2562,38 @@ async function initPopup() {
         historyBackdrop.classList.add("history-backdrop--open");
       });
     }
+    renderHistorySidebar(currentTabKey);
     // Sinkronkan data sesi terbaru dari ckgbankot Cloud R2 langsung
-    syncCloudR2History(currentMenu, true).then(() => {
-      renderHistorySidebar(currentTabKey);
+    const syncMenu = currentMenu;
+    syncCloudR2History(syncMenu, true).then(() => {
+      if (sidebar.classList.contains("history-sidebar--open") && currentMenu === syncMenu) {
+        renderHistorySidebar(currentTabKey, { menuOverride: syncMenu });
+      }
     }).catch(() => {});
   }
 
-  function closeHistoryDrawer() {
+  function closeHistoryDrawer({ keepBackdrop = false } = {}) {
     const sidebar = document.getElementById("history-sidebar");
     if (!sidebar) return;
+    if (historyCloseTimer) { clearTimeout(historyCloseTimer); historyCloseTimer = null; }
     sidebar.classList.remove("history-sidebar--open");
-    setTimeout(() => {
+    historyCloseTimer = setTimeout(() => {
+      historyCloseTimer = null;
       if (!sidebar.classList.contains("history-sidebar--open")) {
         sidebar.hidden = true;
       }
-    }, 280);
-    if (historyBackdrop) {
+    }, 240);
+    if (historyBackdrop && !keepBackdrop) {
       const reportSidebar = document.getElementById("report-sidebar");
       if (!reportSidebar?.classList.contains("report-sidebar--open")) {
+        if (backdropCloseTimer) { clearTimeout(backdropCloseTimer); backdropCloseTimer = null; }
         historyBackdrop.classList.remove("history-backdrop--open");
-        setTimeout(() => {
+        backdropCloseTimer = setTimeout(() => {
+          backdropCloseTimer = null;
           if (!sidebar.classList.contains("history-sidebar--open") && !reportSidebar?.classList.contains("report-sidebar--open")) {
             historyBackdrop.hidden = true;
           }
-        }, 260);
+        }, 240);
       }
     }
   }
@@ -1582,6 +2613,22 @@ async function initPopup() {
     btnCloseHistory.addEventListener("click", closeHistoryDrawer);
   }
 
+  document.querySelectorAll(".history-nav-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      const targetMenu = tab.dataset.historyMenu;
+      if (!targetMenu) return;
+      currentMenu = targetMenu;
+      historyCurrentPage = 1;
+      renderHistorySidebar(currentTabKey, { menuOverride: targetMenu });
+      const sidebar = document.getElementById("history-sidebar");
+      syncCloudR2History(targetMenu, false).then(() => {
+        if (sidebar?.classList.contains("history-sidebar--open") && currentMenu === targetMenu) {
+          renderHistorySidebar(currentTabKey, { menuOverride: targetMenu });
+        }
+      }).catch(() => {});
+    });
+  });
+
   if (historyBackdrop) {
     historyBackdrop.addEventListener("click", () => {
       closeHistoryDrawer();
@@ -1589,30 +2636,47 @@ async function initPopup() {
     });
   }
 
-  async function renderHistorySidebar(tabKey) {
+  let historyRenderGen = 0;
+
+  async function renderHistorySidebar(tabKey, { menuOverride } = {}) {
+    const myGen = ++historyRenderGen;
     const mapping = TAB_MENU_MAP[tabKey];
+    const isApk = isAndroidApkMode();
     const sidebar = document.getElementById("history-sidebar");
     const historyList = document.getElementById("history-list");
     const historyEmpty = document.getElementById("history-empty");
     const activeBadge = document.getElementById("history-active-badge");
     const countBadge = document.getElementById("history-count-badge");
 
-    if (!mapping) {
+    if (!mapping && !isApk && !isDesktopAppMode()) {
       document.body.classList.remove("has-history-sidebar");
       if (btnToggleHistory) btnToggleHistory.hidden = true;
       closeHistoryDrawer();
       return;
     }
 
+    if (menuOverride) {
+      currentMenu = menuOverride;
+    } else if (mapping) {
+      currentMenu = mapping.menu;
+    } else if (!MENU_LABEL_MAP[currentMenu]) {
+      currentMenu = "pendaftaran";
+    }
+
     if (btnToggleHistory) btnToggleHistory.hidden = false;
     document.body.classList.add("has-history-sidebar");
-    currentMenu = mapping.menu;
-    if (activeBadge) activeBadge.textContent = mapping.label;
+    if (activeBadge) {
+      activeBadge.textContent = (mapping && !menuOverride) ? mapping.label : (MENU_LABEL_MAP[currentMenu] || currentMenu.toUpperCase());
+    }
+    document.querySelectorAll(".history-nav-tab").forEach(t => {
+      t.classList.toggle("report-nav-tab--active", t.dataset.historyMenu === currentMenu);
+    });
 
     const [list, activeId] = await Promise.all([
-      getHistory(currentMenu),
+      getLocalHistory(currentMenu),
       getActiveLogId(currentMenu)
     ]);
+    if (myGen !== historyRenderGen) return;
 
     const count = list?.length || 0;
     if (countBadge) countBadge.textContent = `${count} Sesi`;
@@ -1691,6 +2755,7 @@ async function initPopup() {
       topRow.appendChild(btnDelete);
 
       // File name row
+      const _escH = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
       const fileRow = document.createElement("div");
       fileRow.className = "history-card__file";
       fileRow.innerHTML = `
@@ -1698,7 +2763,7 @@ async function initPopup() {
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
           <polyline points="14 2 14 8 20 8"></polyline>
         </svg>
-        <span class="history-card__file-name" title="${entry.fileName || "File Excel"}">${entry.fileName || "File Excel"}</span>
+        <span class="history-card__file-name" title="${_escH(entry.fileName || "File Excel")}">${_escH(entry.fileName || "File Excel")}</span>
       `;
 
       // Stats Grid
@@ -1774,7 +2839,11 @@ async function initPopup() {
         }
         if (resumed) {
           renderHistorySidebar(currentTabKey);
-          closeHistorySidebar?.();
+          closeHistoryDrawer();
+          if (currentTabKey === "home") {
+            const targetTab = currentMenu === "pendaftaran" ? "pendaftaran" : currentMenu === "pasien" ? "pelayanan-instan" : "otomasi";
+            switchTab(targetTab);
+          }
         }
       });
 
@@ -1904,7 +2973,14 @@ async function initPopup() {
     btnClearHistory.addEventListener("click", async () => {
       if (await encoConfirm(`Bersihkan semua log history untuk menu ${currentMenu.toUpperCase()}?`, { title: "Bersihkan Riwayat", confirmText: "Bersihkan", danger: true })) {
         await clearHistory(currentMenu);
-        renderHistorySidebar(currentTabKey);
+        cachedBadgeStats = null;
+        cachedBadgeMenu = null;
+        cachedBadgeTime = 0;
+        await renderHistorySidebar(currentTabKey);
+        await updateReportBadge(currentMenu);
+        if (reportSidebar?.classList.contains("report-sidebar--open") && currentReportMenu === currentMenu) {
+          renderReportSidebar(currentReportMenu);
+        }
       }
     });
   }
@@ -2020,29 +3096,79 @@ async function initPopup() {
   }
 
   let popupActivityDebounceTimer = null;
+  const liveBatchStatusCache = {
+    daftarLayani: null,
+    tatalaksana: null
+  };
+
+  function handleLiveBatchProgressMsg(msg) {
+    if (!msg) return;
+    if (msg.type === "DAFTAR_LAYANI_PROGRESS") {
+      if (msg.isFinished) {
+        liveBatchStatusCache.daftarLayani = null;
+      } else {
+        liveBatchStatusCache.daftarLayani = {
+          activeStep: msg.message || msg.stage || "",
+          pct: typeof msg.percent === "number" ? msg.percent : null,
+          ticket: msg.ticketNumber || ""
+        };
+      }
+      notifyPopupActivityChange();
+    } else if (msg.type === "TATALAKSANA_PROGRESS") {
+      if (msg.isFinished) {
+        liveBatchStatusCache.tatalaksana = null;
+      } else {
+        liveBatchStatusCache.tatalaksana = {
+          processed: Number(msg.processedCount || 0),
+          total: Number(msg.totalJobs || 0),
+          pct: typeof msg.pct === "number" ? msg.pct : null,
+          stats: msg.stats || null,
+          activeStep: msg.itemStep || msg.message || ""
+        };
+      }
+      notifyPopupActivityChange();
+    }
+  }
+
   function notifyPopupActivityChange() {
     if (popupActivityDebounceTimer) clearTimeout(popupActivityDebounceTimer);
     popupActivityDebounceTimer = setTimeout(() => {
       updateTabActivityIndicators();
+      syncAndroidBackgroundService();
       updateReportBadge(currentReportMenu);
       if (reportSidebar && reportSidebar.classList.contains("report-sidebar--open")) {
         renderReportSidebar(currentReportMenu);
       }
-    }, 400);
+    }, 300);
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session") {
-      if ("pendaftaranRunning" in changes || "pelayananRunning" in changes || "otomasiRunning" in changes || "daftarLayaniRunning" in changes || "tatalaksanaRunning" in changes || "pendaftaranPatients" in changes || "pelayanan-instan-records" in changes || "pelayananExcelPatients" in changes) {
+      if (
+        "pendaftaranRunning" in changes ||
+        "pelayananRunning" in changes ||
+        "otomasiRunning" in changes ||
+        "daftarLayaniRunning" in changes ||
+        "tatalaksanaRunning" in changes ||
+        "pendaftaranPatients" in changes ||
+        "pelayanan-instan-records" in changes ||
+        "pelayananExcelPatients" in changes ||
+        "automationProgress" in changes
+      ) {
         notifyPopupActivityChange();
       }
     }
-    if (area === "local" && "vpn_config" in changes) {
-      updateTabActivityIndicators();
+    if (area === "local") {
+      if ("vpn_config" in changes) updateTabActivityIndicators();
+      if ("enco_daftar_layani_state" in changes) notifyPopupActivityChange();
     }
   });
 
   chrome.runtime.onMessage.addListener(msg => {
+    if (msg?.type === "DAFTAR_LAYANI_PROGRESS" || msg?.type === "TATALAKSANA_PROGRESS") {
+      handleLiveBatchProgressMsg(msg);
+      return;
+    }
     if (
       msg.type === "PENDAFTARAN_STATUS" ||
       msg.type === "PENDAFTARAN_QUEUE_DONE" ||
@@ -2096,14 +3222,378 @@ async function initPopup() {
     await updateReportBadge(currentReportMenu);
   } catch (_) { }
 
+  // ── Login ASIK Modal Controller ─────────────────────────────
+  function initAsikLoginModal() {
+    const screen = document.getElementById("asik-login-screen");
+    const form = document.getElementById("asik-login-form");
+    const alertEl = document.getElementById("asik-login-alert");
+    const emailEl = document.getElementById("asik-login-email");
+    const passEl = document.getElementById("asik-login-pass");
+    const codeEl = document.getElementById("asik-login-code");
+    const rememberEl = document.getElementById("asik-login-remember");
+    const autoEl = document.getElementById("asik-login-auto");
+    const noTabEl = document.getElementById("asik-login-no-tab");
+    const apiModeEl = document.getElementById("asik-api-mode");
+    const submitBtn = document.getElementById("asik-login-submit");
+    const captchaImg = document.getElementById("asik-login-captcha-img");
+    const captchaLoading = document.getElementById("asik-login-captcha-loading");
+    const captchaHint = document.getElementById("asik-login-captcha-hint");
+    const btnRefreshCaptcha = document.getElementById("btn-asik-refresh-captcha");
+    const btnTogglePass = document.getElementById("btn-asik-toggle-pass");
+    const btnClose = document.getElementById("btn-asik-login-close");
+    const manualLink = document.getElementById("asik-login-manual-link");
+    const forgetLink = document.getElementById("asik-login-forget-link");
+    const logoutBtn = document.getElementById("asik-login-logout");
+    if (!screen || !form) return { open: () => {} };
+
+    apiModeEl?.addEventListener("change", () => {
+      setAsikApiMode(apiModeEl.value).catch(() => {});
+    });
+
+    const selfTestEl = document.getElementById("asik-api-selftest");
+    selfTestEl?.addEventListener("click", async () => {
+      selfTestEl.disabled = true;
+      const original = selfTestEl.textContent;
+      selfTestEl.textContent = "Menguji…";
+      try {
+        const res = await chrome.runtime.sendMessage({ type: "SSI_DIRECT_SELFTEST" });
+        const label = res?.status
+          ? `HTTP ${res.status}${res.user ? ` · ${res.user}` : ""}`
+          : (res?.error || "gagal");
+        const cookieInfo = `${res?.cookieNames?.length ?? 0} cookie`;
+        showAlert(`Jalur langsung: ${label} · ${cookieInfo} · mode ${res?.mode ?? "-"}`);
+        console.log("[selftest jalur langsung]", res);
+      } catch (err) {
+        showAlert(`Uji jalur langsung gagal: ${err?.message ?? err}`);
+      } finally {
+        selfTestEl.disabled = false;
+        selfTestEl.textContent = original;
+      }
+    });
+
+    let captcha = null;
+    let ocrToken = 0;
+    let busy = false;
+    let autoMode = false;
+    let aiCode = false;
+    let captchaRetries = 0;
+    let tabRetries = 0;
+
+    function showAlert(message) {
+      if (!alertEl) return;
+      if (!message) {
+        alertEl.style.display = "none";
+        alertEl.textContent = "";
+        return;
+      }
+      alertEl.textContent = message;
+      alertEl.style.display = "block";
+    }
+
+    function setBusy(value, label) {
+      busy = value;
+      if (!submitBtn) return;
+      submitBtn.disabled = value;
+      submitBtn.textContent = value ? label || "Memproses…" : "Masuk ke ASIK";
+      submitBtn.style.opacity = value ? "0.75" : "1";
+    }
+
+    function setHint(text, color) {
+      if (!captchaHint) return;
+      captchaHint.textContent = text;
+      captchaHint.style.color = color || "#64748b";
+    }
+
+    async function loadCaptcha({ allowTab = false } = {}) {
+      const myToken = ++ocrToken;
+      captcha = null;
+      aiCode = false;
+      if (codeEl) codeEl.value = "";
+      if (captchaImg) {
+        captchaImg.style.display = "none";
+        captchaImg.removeAttribute("src");
+      }
+      if (captchaLoading) captchaLoading.style.display = "inline";
+      if (captchaLoading) captchaLoading.textContent = "memuat…";
+      setHint("Memuat captcha…");
+
+      const res = await fetchAsikCaptcha({ allowTab });
+      if (myToken !== ocrToken) return;
+
+      if (!res.ok) {
+        if (captchaLoading) {
+          captchaLoading.textContent = "coba lagi";
+          captchaLoading.style.display = "inline";
+        }
+        setHint("Captcha gagal dimuat", "#f87171");
+        showAlert(res.error || "Gagal memuat captcha ASIK.");
+        return;
+      }
+
+      if (captchaLoading) captchaLoading.style.display = "none";
+
+      captcha = res;
+      if (captchaImg) {
+        captchaImg.src = res.image;
+        captchaImg.style.display = "block";
+      }
+
+      // Cookie sesi diblokir browser: captcha saja tak cukup, perlu jalur tab (khusus PC).
+      if (!window.__ENCO_ANDROID__ && res.cookieBlocked && tabRetries < 1) {
+        tabRetries++;
+        showAlert("Browser menolak cookie sesi ASIK. Memuat captcha lewat tab…");
+        loadCaptcha({ allowTab: true });
+        return;
+      }
+
+      setHint("AI membaca captcha…");
+      if (codeEl) codeEl.focus();
+
+      const digits = await autoFillAsikCaptcha(res.image);
+      if (myToken !== ocrToken) return;
+      if (digits && /^\d{4}$/.test(digits)) {
+        if (codeEl && !codeEl.value.trim()) {
+          codeEl.value = digits;
+          aiCode = true;
+        }
+        setHint(`AI: ${digits} — koreksi bila salah`, "#34d399");
+      } else {
+        setHint("Isi 4 digit captcha manual", "#fbbf24");
+      }
+
+      if (autoMode && myToken === ocrToken) {
+        autoMode = false;
+        submit(true);
+      }
+    }
+
+    async function submit(isAuto = false) {
+      if (busy) return;
+      showAlert("");
+
+      const email = emailEl?.value.trim() || "";
+      const password = passEl?.value || "";
+      const code = codeEl?.value.trim() || "";
+
+      if (!email || !password) {
+        showAlert("Email dan kata sandi ASIK wajib diisi.");
+        return;
+      }
+      if (!captcha) {
+        showAlert("Captcha belum siap. Tunggu sebentar atau klik gambar captcha.");
+        return;
+      }
+      if (!/^\d{4}$/.test(code)) {
+        showAlert("Captcha harus 4 digit angka.");
+        if (codeEl) codeEl.focus();
+        return;
+      }
+
+      setBusy(true, isAuto ? "Login otomatis…" : "Memverifikasi…");
+
+      // Simpan akun & mode lebih dulu: popup bisa tertutup saat proses berjalan.
+      const noTab = noTabEl ? noTabEl.checked : true;
+      try {
+        await saveAsikCredentials({ email, password, remember: rememberEl ? rememberEl.checked : true });
+        await setAsikAutoLogin(Boolean(autoEl?.checked));
+        await setAsikLoginMode(noTab ? "direct" : "tab");
+        await setAsikApiMode(apiModeEl ? apiModeEl.value : "auto");
+      } catch (_) {}
+
+      const res = await submitAsikLogin({
+        email,
+        password,
+        captchaId: captcha.captchaId,
+        captchaCode: code,
+        preferTab: captcha.via === "tab"
+      });
+
+      setBusy(false);
+
+      if (res.ok) {
+        showAlert("");
+        if (captchaHint) setHint("Berhasil login ✓", "#34d399");
+        try {
+          await chrome.storage.local.set({
+            ckg_heartbeat_status: { ok: true, state: "active", message: "Sesi Aktif", status: 200, lastPing: Date.now() },
+            asik_last_auto_login: Date.now()
+          });
+          await chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_PING" });
+        } catch (_) {}
+        setTimeout(() => close(), 700);
+        return;
+      }
+
+      if (res.cookieBlocked) {
+        if (!window.__ENCO_ANDROID__ && noTab && tabRetries < 1) {
+          tabRetries++;
+          autoMode = true;
+          showAlert("Browser menolak cookie sesi ASIK. Mencoba lewat tab sekali…");
+          loadCaptcha({ allowTab: true });
+          return;
+        }
+        showAlert(res.error || "Cookie sesi ASIK belum tersimpan. Silakan coba masuk lagi.");
+        loadCaptcha();
+        return;
+      }
+
+      if (res.validation) {
+        const field = res.fieldErrors || {};
+        const parts = [];
+        if (field.email) parts.push("Alamat email tidak valid.");
+        if (field.password) parts.push("Kata sandi ASIK wajib diisi.");
+        showAlert(parts.join(" ") || res.error || "Data login belum lengkap/valid.");
+      } else if (res.invalidCredentials) {
+        showAlert("Email atau kata sandi ASIK salah.");
+      } else if (res.rateLimited) {
+        showAlert("Terlalu banyak percobaan login. Tunggu ±2 menit lalu coba lagi.");
+      } else if (res.captchaInvalid) {
+        if (aiCode && captchaRetries < 1) {
+          captchaRetries++;
+          autoMode = true;
+          showAlert("Captcha terbaca salah. Mencoba captcha baru otomatis…");
+          loadCaptcha({ allowTab: Boolean(captcha?.cookieBlocked) });
+          return;
+        }
+        showAlert("Captcha salah atau kedaluwarsa. Captcha baru dimuat, silakan ulangi.");
+      } else {
+        showAlert(res.error || "Login ASIK gagal.");
+      }
+      loadCaptcha();
+    }
+
+    async function open({ auto = false } = {}) {
+      screen.style.display = "flex";
+      showAlert("");
+      setBusy(false);
+      autoMode = Boolean(auto);
+      captchaRetries = 0;
+      tabRetries = 0;
+
+      try {
+        const saved = await getSavedAsikCredentials();
+        if (saved) {
+          if (emailEl) emailEl.value = saved.email;
+          if (passEl) passEl.value = saved.password || "";
+          if (rememberEl) rememberEl.checked = saved.remember !== false;
+        }
+        if (autoEl) autoEl.checked = await getAsikAutoLogin();
+        if (noTabEl) noTabEl.checked = (await getAsikLoginMode()) !== "tab";
+        if (apiModeEl) apiModeEl.value = await getAsikApiMode();
+      } catch (_) {}
+
+      if (!auto) {
+        if (!emailEl?.value.trim()) emailEl?.focus();
+        else if (!passEl?.value) passEl?.focus();
+      }
+      loadCaptcha();
+    }
+
+    function close() {
+      screen.style.display = "none";
+      ocrToken++;
+      captcha = null;
+      autoMode = false;
+      aiCode = false;
+      captchaRetries = 0;
+      tabRetries = 0;
+      setBusy(false);
+      showAlert("");
+    }
+
+    btnClose?.addEventListener("click", close);
+    screen.addEventListener("click", e => {
+      if (e.target === screen) close();
+    });
+
+    btnRefreshCaptcha?.addEventListener("click", () => {
+      showAlert("");
+      loadCaptcha();
+    });
+
+    btnTogglePass?.addEventListener("click", () => {
+      if (!passEl) return;
+      const isPass = passEl.type === "password";
+      passEl.type = isPass ? "text" : "password";
+      btnTogglePass.textContent = isPass ? "🙈" : "👁";
+    });
+
+    codeEl?.addEventListener("input", () => {
+      codeEl.value = codeEl.value.replace(/\D/g, "").slice(0, 4);
+      aiCode = false;
+    });
+
+    manualLink?.addEventListener("click", async e => {
+      e.preventDefault();
+      if (window.__ENCO_ANDROID__) {
+        encoToast("Di APK Android, silakan masuk langsung melalui form Login ASIK di atas.", "info", 3000);
+        return;
+      }
+      try {
+        const tabs = await chrome.tabs.query({ url: "https://sehatindonesiaku.kemkes.go.id/*" });
+        const loginUrl = "https://sehatindonesiaku.kemkes.go.id/auth/login";
+        if (tabs && tabs.length > 0) {
+          await chrome.tabs.update(tabs[0].id, { url: loginUrl, active: true });
+        } else {
+          await chrome.tabs.create({ url: loginUrl, active: true });
+        }
+      } catch (_) {}
+      close();
+    });
+
+    forgetLink?.addEventListener("click", async e => {
+      e.preventDefault();
+      await clearAsikCredentials();
+      if (emailEl) emailEl.value = "";
+      if (passEl) passEl.value = "";
+      if (rememberEl) rememberEl.checked = false;
+      showAlert("Akun ASIK tersimpan sudah dihapus.");
+    });
+
+    logoutBtn?.addEventListener("click", async () => {
+      if (busy) return;
+      let yes = true;
+      try {
+        yes = await encoConfirm(
+          "Sesi ASIK yang aktif di browser ini akan diakhiri. Anda perlu login lagi untuk memakainya.",
+          { title: "Keluar dari ASIK?", confirmText: "Ya, Keluar", danger: true }
+        );
+      } catch (_) {
+        yes = true;
+      }
+      if (!yes) return;
+
+      setBusy(true, "Keluar…");
+      const res = await logoutAsik();
+      setBusy(false);
+
+      if (res.ok) {
+        showAlert("Sudah keluar dari ASIK. Sesi di browser ini diakhiri.");
+        if (codeEl) codeEl.value = "";
+        setTimeout(() => close(), 900);
+      } else {
+        showAlert(res.error || "Logout ASIK gagal.");
+        loadCaptcha();
+      }
+    });
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      submit(false);
+    });
+
+    return { open };
+  }
+
   // ── Session Keep-Alive HUD Controller ───────────────────────
-  function initSessionHeartbeatHUD() {
+  function initSessionHeartbeatHUD(openAsikLogin) {
     const hudEl = document.getElementById("session-heartbeat-hud");
     const dotEl = document.getElementById("session-heartbeat-dot");
     const textEl = document.getElementById("session-heartbeat-text");
     const timeEl = document.getElementById("session-heartbeat-time");
     const btnPing = document.getElementById("btn-ping-session-hud");
     const btnLoginAsik = document.getElementById("btn-login-asik-hud");
+    const btnLogoutAsik = document.getElementById("btn-logout-asik-hud");
     if (!hudEl || !dotEl || !textEl || !timeEl) return;
 
     function formatTimeAgo(ts) {
@@ -2121,6 +3611,7 @@ async function initPopup() {
         textEl.textContent = "Belum diperiksa";
         textEl.className = "session-heartbeat__text";
         timeEl.textContent = "--";
+        if (btnLogoutAsik) btnLogoutAsik.hidden = true;
         return;
       }
 
@@ -2128,23 +3619,30 @@ async function initPopup() {
       dotEl.className = `session-heartbeat__dot session-heartbeat__dot--${state || "unknown"}`;
       timeEl.textContent = formatTimeAgo(lastPing);
       if (btnLoginAsik) btnLoginAsik.hidden = state === "active";
+      if (btnLogoutAsik) btnLogoutAsik.hidden = state !== "active";
 
       textEl.className = "session-heartbeat__text";
       if (state === "active") {
         textEl.classList.add("session-heartbeat__text--active");
         textEl.textContent = user ? `${user}${faskes ? ` (${faskes})` : ""}` : "Sesi Aktif";
-        hudEl.title = `Sesi Aktif: ${user} - ${faskes} (Klik untuk buka/refresh tab ASIK)`;
+        hudEl.title = user
+          ? `Sesi Aktif: ${user}${faskes ? ` - ${faskes}` : ""} (Klik untuk buka/refresh tab ASIK)`
+          : "Sesi Aktif (sedang membaca detail akun…)";
       } else if (state === "expired") {
         textEl.classList.add("session-heartbeat__text--expired");
         textEl.textContent = "Sesi Kedaluwarsa (401) — Login Ulang!";
-        hudEl.title = "Sesi telah kedaluwarsa. Klik untuk membuka tab ASIK dan login kembali.";
+        hudEl.title = "Sesi telah kedaluwarsa. Klik tombol Login ASIK untuk login ulang.";
       } else if (state === "login_page") {
         textEl.classList.add("session-heartbeat__text--expired");
         textEl.textContent = "Halaman Login ASIK (Belum Login)";
-        hudEl.title = "Tab ASIK berada di halaman login. Klik untuk buka tab.";
+        hudEl.title = "Belum login. Klik tombol Login ASIK untuk masuk otomatis.";
       } else if (state === "no_tab") {
-        textEl.textContent = "Tab ASIK Belum Dibuka";
-        hudEl.title = "Tab Sehat Indonesiaku belum terbuka. Klik untuk buka web ASIK.";
+        textEl.textContent = "Belum Ada Sesi ASIK";
+        hudEl.title = "Belum ada sesi ASIK. Klik tombol Login ASIK — tidak perlu membuka tab web.";
+      } else if (state === "logged_out") {
+        textEl.classList.add("session-heartbeat__text--expired");
+        textEl.textContent = "Sudah Keluar dari ASIK";
+        hudEl.title = "Anda sudah keluar. Klik tombol Login ASIK untuk masuk lagi.";
       } else {
         textEl.textContent = message || "Sesi Belum Terbaca";
         hudEl.title = message || "";
@@ -2152,8 +3650,24 @@ async function initPopup() {
     }
 
     // Load initial status
-    chrome.storage.local.get("ckg_heartbeat_status").then(({ ckg_heartbeat_status }) => {
+    chrome.storage.local.get("ckg_heartbeat_status").then(async ({ ckg_heartbeat_status }) => {
       renderStatus(ckg_heartbeat_status);
+
+      // Login otomatis saat sesi habis (bila akun tersimpan + opsi aktif)
+      const state = ckg_heartbeat_status?.state;
+      if (state !== "expired" && state !== "login_page" && state !== "no_tab") return;
+      const creds = await getSavedAsikCredentials();
+      if (!creds?.password) return;
+      if (!(await getAsikAutoLogin())) return;
+      const { asik_logged_out } = await chrome.storage.local.get(["asik_logged_out"]);
+      if (asik_logged_out) return;
+
+      // Hindari login ulang bila sesi ternyata masih hidup (status cache bisa basi)
+      if (await isAsikSessionAlive()) {
+        chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_PING" }).catch(() => {});
+        return;
+      }
+      openAsikLogin({ auto: true });
     });
 
     // Listen for live updates
@@ -2163,25 +3677,57 @@ async function initPopup() {
       }
     });
 
-    // Login ASIK button
+    // Login ASIK button -> modal login langsung dari ekstensi
     if (btnLoginAsik) {
-      btnLoginAsik.addEventListener("click", async (e) => {
+      btnLoginAsik.addEventListener("click", e => {
         e.stopPropagation();
+        openAsikLogin();
+      });
+    }
+
+    // Logout / Akhiri Sesi ASIK button langsung dari bar status
+    if (btnLogoutAsik) {
+      let loggingOut = false;
+      btnLogoutAsik.addEventListener("click", async e => {
+        e.stopPropagation();
+        if (loggingOut) return;
+        let yes = true;
         try {
-          const LOGIN_URL = "https://sehatindonesiaku.kemkes.go.id/login";
-          const tabs = await chrome.tabs.query({ url: "https://sehatindonesiaku.kemkes.go.id/*" });
-          if (tabs && tabs.length > 0) {
-            const targetTab = tabs.find(t => t.url?.includes("/login")) || tabs[0];
-            if (!targetTab.url?.includes("/login")) {
-              await chrome.tabs.update(targetTab.id, { url: LOGIN_URL, active: true });
-            } else {
-              await chrome.tabs.update(targetTab.id, { active: true });
-            }
-            if (targetTab.windowId) await chrome.windows.update(targetTab.windowId, { focused: true });
+          yes = await encoConfirm(
+            "Sesi ASIK yang aktif di browser ini akan diakhiri. Anda perlu login lagi untuk memakainya.",
+            { title: "Akhiri Sesi ASIK?", confirmText: "Ya, Keluar", danger: true }
+          );
+        } catch (_) {
+          yes = true;
+        }
+        if (!yes) return;
+
+        loggingOut = true;
+        btnLogoutAsik.disabled = true;
+        const labelSpan = btnLogoutAsik.querySelector("span");
+        const origLabel = labelSpan ? labelSpan.textContent : "";
+        if (labelSpan) labelSpan.textContent = "...";
+        try {
+          const res = await logoutAsik();
+          if (res?.ok) {
+            renderStatus({
+              state: "logged_out",
+              message: "Sudah keluar dari ASIK",
+              user: null,
+              faskes: null,
+              lastPing: Date.now()
+            });
+            encoToast("Sesi ASIK berhasil diakhiri.", "info", 2400);
           } else {
-            await chrome.tabs.create({ url: LOGIN_URL, active: true });
+            encoToast(res?.error || "Gagal mengakhiri sesi ASIK.", "error", 3200);
           }
-        } catch (_) { }
+        } catch (err) {
+          encoToast(`Gagal keluar ASIK: ${err?.message || err}`, "error", 3200);
+        } finally {
+          loggingOut = false;
+          btnLogoutAsik.disabled = false;
+          if (labelSpan) labelSpan.textContent = origLabel || "Keluar";
+        }
       });
     }
 
@@ -2201,8 +3747,16 @@ async function initPopup() {
       });
     }
 
-    // Clicking HUD bar brings/opens ASIK tab
+    // Clicking HUD bar: di Android buka modal Login / ping sesi (jangan lempar ke Chrome)
     hudEl.addEventListener("click", async () => {
+      if (window.__ENCO_ANDROID__) {
+        if (btnLoginAsik && !btnLoginAsik.hidden) {
+          openAsikLogin();
+        } else {
+          btnPing?.click();
+        }
+        return;
+      }
       try {
         const CKG_URL = "https://sehatindonesiaku.kemkes.go.id";
         const tabs = await chrome.tabs.query({ url: `${CKG_URL}/*` });
@@ -2215,10 +3769,12 @@ async function initPopup() {
       } catch (_) { }
     });
 
-    // Auto ping if no ping in last 2 minutes or never pinged
+    // Auto ping if no ping in last 2 minutes, never pinged, or the active
+    // status still has no account name to display.
     chrome.storage.local.get("ckg_heartbeat_status").then(({ ckg_heartbeat_status }) => {
       const last = ckg_heartbeat_status?.lastPing || 0;
-      if (Date.now() - last > 120000) {
+      const needName = ckg_heartbeat_status?.state === "active" && !ckg_heartbeat_status?.user;
+      if (Date.now() - last > 120000 || needName) {
         chrome.runtime.sendMessage({ type: "CKG_HEARTBEAT_PING" }).then(res => {
           if (res?.status) renderStatus(res.status);
         }).catch(() => { });
@@ -2233,10 +3789,440 @@ async function initPopup() {
     console.warn("[popup] initPingMonitor error:", err);
   }
 
+  let openAsikLogin = () => {};
   try {
-    initSessionHeartbeatHUD();
+    openAsikLogin = initAsikLoginModal().open;
+  } catch (err) {
+    console.warn("[popup] initAsikLoginModal error:", err);
+  }
+
+  try {
+    initSessionHeartbeatHUD(openAsikLogin);
   } catch (err) {
     console.warn("[popup] initSessionHeartbeatHUD error:", err);
+  }
+
+  // ── Android Back Button Confirmation (Logout+Exit vs Minimize) & Background Service ──
+  let bgServiceActive = false;
+  let bgServicePinnedByMinimize = false;
+  let lastLiveEntrySnapshot = null;
+
+  function getEncoNativePlugin() {
+    return window.Capacitor?.Plugins?.EncoNative || null;
+  }
+
+  async function getRunningAutomationSummary() {
+    try {
+      const [st, localSt] = await Promise.all([
+        chrome.storage.session.get([
+          "pendaftaranRunning",
+          "pelayananRunning",
+          "otomasiRunning",
+          "daftarLayaniRunning",
+          "tatalaksanaRunning",
+          "pendaftaranPatients",
+          "pelayanan-instan-records",
+          "automationProgress"
+        ]),
+        chrome.storage.local.get(["enco_daftar_layani_state"])
+      ]);
+
+      const labels = [];
+      if (st.pendaftaranRunning) labels.push("Pendaftaran");
+      if (st.pelayananRunning) labels.push("Pasien");
+      if (st.otomasiRunning) labels.push("Pelayanan");
+      if (st.daftarLayaniRunning) labels.push("One-Stop CKG");
+      if (st.tatalaksanaRunning) labels.push("Tatalaksana");
+
+      let primaryLabel = labels[0] || "";
+      let total = 0;
+      let okCount = 0;
+      let errCount = 0;
+      let skipCount = 0;
+      let activeName = "";
+
+      if (st.daftarLayaniRunning) {
+        const list = localSt?.enco_daftar_layani_state?.patients || [];
+        total = list.length;
+        for (const p of list) {
+          if (p._status === "done" || p._stage === "done") okCount++;
+          else if (p._status === "already-screened" || p._status === "already") skipCount++;
+          else if (p._status === "error" || p._status === "invalid-nik") errCount++;
+          else if (p._status === "in-progress" && !activeName) activeName = p.nama || p.nik || "";
+        }
+        if (!activeName && liveBatchStatusCache.daftarLayani?.activeStep) {
+          activeName = liveBatchStatusCache.daftarLayani.activeStep;
+        }
+      } else if (st.tatalaksanaRunning) {
+        const tl = liveBatchStatusCache.tatalaksana;
+        if (tl) {
+          total = tl.total || 0;
+          okCount = tl.stats ? Number(tl.stats.done || 0) : (tl.processed || 0);
+          skipCount = tl.stats ? Number((tl.stats.already || 0) + (tl.stats.skipped || 0)) : 0;
+          errCount = tl.stats ? Number(tl.stats.error || 0) : 0;
+          activeName = tl.activeStep || "";
+        }
+      } else if (st.pelayananRunning) {
+        const recs = st["pelayanan-instan-records"] || [];
+        total = recs.length;
+        for (const r of recs) {
+          if (r._status === "done" || r._status === "DONE_PELAYANAN") okCount++;
+          else if (r._status === "already-screened") skipCount++;
+          else if (r._status === "error" || r._status === "invalid-nik") errCount++;
+          else if (r._status === "in-progress" && !activeName) activeName = r.nama || r.nik || "";
+        }
+      } else if (st.pendaftaranRunning) {
+        const pts = st.pendaftaranPatients || [];
+        total = pts.length;
+        for (const p of pts) {
+          if (p._status === "done" || p._status === "success") okCount++;
+          else if (p._status === "already-screened" || p._status === "registered") skipCount++;
+          else if (p._status === "error" || p._status === "invalid-nik") errCount++;
+          else if (p._status === "in-progress" && !activeName) activeName = p.nama || p.nik || "";
+        }
+      } else if (st.otomasiRunning) {
+        const items = st.automationProgress || [];
+        total = items.length;
+        for (const it of items) {
+          if (it.status === "done") okCount++;
+          else if (it.status === "error") errCount++;
+          else if (it.status === "in-progress" && !activeName) activeName = it.title || "";
+        }
+      }
+
+      const processed = Math.min(total || (okCount + skipCount + errCount), okCount + skipCount + errCount);
+      return {
+        anyRunning: labels.length > 0,
+        labels,
+        primaryLabel,
+        total,
+        processed,
+        okCount,
+        errCount,
+        skipCount,
+        activeName
+      };
+    } catch (_) {
+      return { anyRunning: false, labels: [], primaryLabel: "", total: 0, processed: 0, okCount: 0, errCount: 0, skipCount: 0, activeName: "" };
+    }
+  }
+
+  async function syncDesktopAutomationStatus() {
+    if (!isDesktopAppMode()) return;
+    const snap = await getRunningAutomationSummary();
+    window.encoDesktop?.setRunningState?.(snap.anyRunning)?.catch?.(() => {});
+    if (snap.anyRunning) {
+      lastLiveEntrySnapshot = { ...snap };
+    } else if (lastLiveEntrySnapshot) {
+      const s = lastLiveEntrySnapshot;
+      lastLiveEntrySnapshot = null;
+      const doneTitle = s.total > 0
+        ? `Selesai: Entry ${s.primaryLabel} (${s.processed}/${s.total})`
+        : `Selesai: ${s.primaryLabel || "Entry ENCO"}`;
+      const parts = [`Berhasil: ${s.okCount}`];
+      if (s.skipCount > 0) parts.push(`Lewati: ${s.skipCount}`);
+      if (s.errCount > 0) parts.push(`Gagal: ${s.errCount}`);
+      window.encoDesktop?.showNotification?.({
+        title: doneTitle,
+        body: parts.join(" · ")
+      })?.catch?.(() => {});
+    }
+  }
+
+  async function syncAndroidBackgroundService() {
+    if (isDesktopAppMode()) {
+      await syncDesktopAutomationStatus();
+      return;
+    }
+    if (!isAndroidApkMode()) return;
+    const encoNative = getEncoNativePlugin();
+    if (!encoNative?.startBackgroundService || !encoNative?.stopBackgroundService) return;
+
+    const snap = await getRunningAutomationSummary();
+    if (snap.anyRunning) {
+      const pct = snap.total > 0 ? Math.min(100, Math.round((snap.processed / snap.total) * 100)) : null;
+      const title = snap.total > 0
+        ? `Entry ${snap.primaryLabel} (${snap.processed}/${snap.total} • ${pct}%)`
+        : `Memproses ${snap.labels.join(", ")}...`;
+
+      const statParts = [`Berhasil: ${snap.okCount}`];
+      if (snap.skipCount > 0) statParts.push(`Lewati: ${snap.skipCount}`);
+      if (snap.errCount > 0) statParts.push(`Gagal: ${snap.errCount}`);
+      const detailLine = snap.activeName ? `\nSedang: ${snap.activeName}` : "";
+
+      const prevSnap = {
+        ...snap,
+        title,
+        text: `${statParts.join(" · ")}${detailLine}`
+      };
+      lastLiveEntrySnapshot = prevSnap;
+
+      await encoNative.startBackgroundService({
+        title: prevSnap.title,
+        text: prevSnap.text,
+        progress: snap.total > 0 ? snap.processed : -2,
+        max: snap.total > 0 ? snap.total : 0
+      }).catch(() => {});
+      bgServiceActive = true;
+    } else {
+      if (lastLiveEntrySnapshot && encoNative.showEntrySummaryNotification) {
+        const s = lastLiveEntrySnapshot;
+        const doneTitle = s.total > 0
+          ? `Selesai: Entry ${s.primaryLabel} (${s.processed}/${s.total})`
+          : `Selesai: ${s.primaryLabel || "Entry ENCO"}`;
+        const parts = [`Berhasil: ${s.okCount}`];
+        if (s.skipCount > 0) parts.push(`Lewati: ${s.skipCount}`);
+        if (s.errCount > 0) parts.push(`Gagal: ${s.errCount}`);
+        encoNative.showEntrySummaryNotification({
+          title: doneTitle,
+          text: parts.join(" · ")
+        }).catch(() => {});
+        lastLiveEntrySnapshot = null;
+      }
+      if (bgServiceActive && !bgServicePinnedByMinimize) {
+        await encoNative.stopBackgroundService().catch(() => {});
+        bgServiceActive = false;
+      }
+    }
+  }
+
+  function activateBackgroundOnLeave() {
+    if (!isAndroidApkMode() || window.__encoExitingAndroidApp) return;
+    if (document.getElementById("enco-r2-update-overlay")) return;
+    bgServicePinnedByMinimize = true;
+    bgServiceActive = true;
+    syncAndroidBackgroundService().catch(() => {});
+  }
+
+  window.addEventListener("enco-android-user-leave", activateBackgroundOnLeave);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!isAndroidApkMode()) return;
+    if (document.visibilityState === "hidden") {
+      activateBackgroundOnLeave();
+      return;
+    }
+    if (document.visibilityState === "visible") {
+      bgServicePinnedByMinimize = false;
+      syncAndroidBackgroundService();
+    }
+  });
+
+  function raceTimeout(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise).catch(() => {}),
+      new Promise(r => setTimeout(r, ms))
+    ]);
+  }
+
+  async function showAndroidExitModal() {
+    if (document.getElementById("enco-android-exit-overlay")) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "enco-android-exit-overlay";
+    overlay.className = "m3-exit-overlay";
+
+    const card = document.createElement("div");
+    card.className = "m3-exit-card";
+
+    card.innerHTML = `
+      <div class="m3-exit-header">
+        <div class="m3-exit-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </div>
+        <h3 class="m3-exit-title">Keluar dari ENCO?</h3>
+      </div>
+      <div class="m3-exit-options">
+        <button id="btn-android-exit-logout" type="button" class="m3-exit-opt m3-exit-opt--danger">
+          <span class="m3-exit-opt__icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </span>
+          <span class="m3-exit-opt__title">Logout &amp; Keluar APK</span>
+        </button>
+        <button id="btn-android-exit-minimize" type="button" class="m3-exit-opt m3-exit-opt--primary">
+          <span class="m3-exit-opt__icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="3"/>
+              <line x1="8" y1="15" x2="16" y2="15"/>
+            </svg>
+          </span>
+          <span class="m3-exit-opt__title">Minimize (Jalan di Background)</span>
+        </button>
+      </div>
+      <div class="m3-exit-footer">
+        <button id="btn-android-exit-cancel" type="button" class="m3-exit-cancel">Batal</button>
+      </div>
+    `;
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    let closing = false;
+    const closeModal = () => {
+      if (closing) return;
+      closing = true;
+      overlay.classList.add("m3-exit-overlay--closing");
+      setTimeout(() => overlay.remove(), 170);
+    };
+    overlay.__closeExitModal = closeModal;
+
+    const btnLogout = card.querySelector("#btn-android-exit-logout");
+    const btnMinimize = card.querySelector("#btn-android-exit-minimize");
+    const btnCancel = card.querySelector("#btn-android-exit-cancel");
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) closeModal();
+    });
+    btnCancel?.addEventListener("click", closeModal);
+
+    btnLogout?.addEventListener("click", async () => {
+      btnLogout.disabled = true;
+      btnMinimize.disabled = true;
+      btnCancel.disabled = true;
+      const titleSpan = btnLogout.querySelector(".m3-exit-opt__title");
+      if (titleSpan) titleSpan.textContent = "Sedang logout & keluar...";
+
+      const encoNative = getEncoNativePlugin();
+      window.__encoExitingAndroidApp = true;
+      bgServicePinnedByMinimize = false;
+      bgServiceActive = false;
+
+      await Promise.allSettled([
+        raceTimeout(logoutAsik(), 3500),
+        raceTimeout(logoutEnco(), 2000),
+        raceTimeout(logoutEncoWeb({ notifyServer: true }), 2500),
+        encoNative?.stopBackgroundService ? raceTimeout(encoNative.stopBackgroundService(), 1000) : Promise.resolve(),
+        window.__encoReleaseAsikWebView ? raceTimeout(window.__encoReleaseAsikWebView(), 1000) : Promise.resolve()
+      ]);
+
+      // Pastikan cookie lokal ASIK & flag logout tetap dibersihkan meski server timeout
+      try { await raceTimeout(window.__encoClearAsikCookies?.(), 800); } catch (_) {}
+      try { await raceTimeout(chrome.storage.local.set({ asik_logged_out: true }), 600); } catch (_) {}
+
+      overlay.remove();
+      if (encoNative?.exitApp) {
+        await encoNative.exitApp().catch(() => {});
+      }
+    });
+
+    btnMinimize?.addEventListener("click", async () => {
+      const encoNative = getEncoNativePlugin();
+      const { anyRunning, labels } = await getRunningAutomationSummary();
+      bgServicePinnedByMinimize = true;
+      bgServiceActive = true;
+      closeModal();
+      if (anyRunning) {
+        await syncAndroidBackgroundService();
+      } else if (encoNative?.startBackgroundService) {
+        await encoNative.startBackgroundService({
+          title: "ENCO Berjalan di Background",
+          text: "Siap melanjutkan entry di latar belakang"
+        }).catch(() => {});
+      }
+      if (encoNative?.minimizeApp) {
+        await encoNative.minimizeApp().catch(() => {});
+      }
+    });
+  }
+
+  window.addEventListener("enco-android-back", () => {
+    if (!isAndroidApkMode()) return;
+
+    // Saat pop-up konfirmasi update APK aktif, user wajib pilih Terima atau Tolak & Keluar
+    if (document.getElementById("enco-r2-update-overlay")) {
+      return;
+    }
+
+    const permsModal = document.getElementById("enco-perms-overlay");
+    if (permsModal) {
+      if (typeof permsModal.__closePermsModal === "function") permsModal.__closePermsModal();
+      else permsModal.remove();
+      return;
+    }
+
+    const notifModal = document.getElementById("enco-notif-overlay");
+    if (notifModal) {
+      if (typeof notifModal.__closeNotifModal === "function") notifModal.__closeNotifModal();
+      else notifModal.remove();
+      return;
+    }
+
+    const aboutModal = document.getElementById("enco-about-overlay");
+    if (aboutModal) {
+      if (typeof aboutModal.__closeAboutModal === "function") aboutModal.__closeAboutModal();
+      else aboutModal.remove();
+      return;
+    }
+
+    const exitModal = document.getElementById("enco-android-exit-overlay");
+    if (exitModal) {
+      if (typeof exitModal.__closeExitModal === "function") exitModal.__closeExitModal();
+      else exitModal.remove();
+      return;
+    }
+
+    const customOverlay = document.getElementById("enco-custom-modal-overlay");
+    if (customOverlay) {
+      const cancelBtn = [...customOverlay.querySelectorAll("button")].find(b => /Batal/i.test(b.textContent));
+      if (cancelBtn) cancelBtn.click();
+      else customOverlay.remove();
+      return;
+    }
+
+    const histSb = document.getElementById("history-sidebar");
+    if (histSb?.classList.contains("history-sidebar--open")) {
+      closeHistoryDrawer();
+      return;
+    }
+
+    if (reportSidebar?.classList.contains("report-sidebar--open")) {
+      closeReportDrawer();
+      return;
+    }
+
+    const ckgPicker = document.getElementById("modal-ckgbankot-picker");
+    if (ckgPicker && getComputedStyle(ckgPicker).display !== "none") {
+      document.getElementById("btn-close-ckgbankot-modal")?.click();
+      return;
+    }
+
+    const asikModal = document.getElementById("asik-login-screen");
+    if (asikModal && getComputedStyle(asikModal).display !== "none") {
+      document.getElementById("btn-asik-login-close")?.click();
+      return;
+    }
+
+    if (loginScreen && getComputedStyle(loginScreen).display !== "none") {
+      document.getElementById("btn-cancel-officer-modal")?.click();
+      return;
+    }
+
+    const dlDrawer = document.getElementById("dl-history-drawer");
+    if (dlDrawer && dlDrawer.style.display !== "none" && getComputedStyle(dlDrawer).display !== "none") {
+      document.getElementById("dl-btn-close-history")?.click();
+      return;
+    }
+
+    const mainVisible = mainScreen && !mainScreen.hidden && getComputedStyle(mainScreen).display !== "none";
+    const portalHidden = !portalScreen || portalScreen.hidden || getComputedStyle(portalScreen).display === "none";
+    if (mainVisible && portalHidden && subpageBar && !subpageBar.hidden) {
+      btnBackToMenu?.click();
+      return;
+    }
+
+    showAndroidExitModal();
+  });
+
+  if (isAndroidApkMode()) {
+    syncAndroidBackgroundService();
   }
 }
 

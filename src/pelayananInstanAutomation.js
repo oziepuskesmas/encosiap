@@ -400,8 +400,9 @@ async function checkInternalServerError(target) {
  */
 async function selectFilterValue(target, triggerFnStr, searchText, labelName, updateStatus, signal) {
   if (!searchText) return;
-  const safeText = String(searchText).replace(/'/g, "\\'").trim();
+  const safeText = String(searchText).trim();
   const safeTextLower = safeText.toLowerCase();
+  const safeTextLowerJson = JSON.stringify(safeTextLower);
   updateStatus(`Memilih ${labelName}: ${safeText}...`);
 
   // Check if this is a native <select> element
@@ -418,7 +419,7 @@ async function selectFilterValue(target, triggerFnStr, searchText, labelName, up
       (() => {
         const sel = (${triggerFnStr})();
         if (!sel) return false;
-        const targetText = '${safeTextLower}';
+        const targetText = ${safeTextLowerJson};
         const opts = Array.from(sel.options);
         const match = opts.find(o => (o.textContent||'').trim().toLowerCase().includes(targetText));
         if (match) {
@@ -481,7 +482,7 @@ async function selectFilterValue(target, triggerFnStr, searchText, labelName, up
 
   // Now click the matching option in the dropdown list
   const optionFn = `() => {
-    const targetLower = '${safeTextLower}';
+    const targetLower = ${safeTextLowerJson};
     // Find the most specific (smallest text) element matching the target
     const candidates = Array.from(document.querySelectorAll('div, li, span, p'))
       .filter(el => {
@@ -710,9 +711,9 @@ export async function runFlow(tabId, { nik, tahun, bulan, hari, category, sekola
                   inp.focus();
                   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
                   if (setter) {
-                    setter.call(inp, '${nik}');
+                    setter.call(inp, ${JSON.stringify(String(nik ?? ""))});
                   } else {
-                    inp.value = '${nik}';
+                    inp.value = ${JSON.stringify(String(nik ?? ""))};
                   }
                   inp.dispatchEvent(new Event('input', { bubbles: true }));
                   inp.dispatchEvent(new Event('change', { bubbles: true }));
@@ -903,7 +904,7 @@ export async function runFlow(tabId, { nik, tahun, bulan, hari, category, sekola
         if (!monthReached) throw new Error("Gagal menavigasi ke bulan/tahun target");
 
         const dateDaySelector = `() => Array.from(document.querySelectorAll('span'))
-          .find(el => (el.textContent||'').trim() === '${hari}'
+          .find(el => (el.textContent||'').trim() === ${JSON.stringify(String(hari ?? ""))}
             && !/text-gray-300/.test(el.className)
             && el.closest('.grid')
             && el.offsetParent !== null)`;

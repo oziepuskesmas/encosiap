@@ -14,7 +14,8 @@ import {
 } from "../services/historyService.js";
 import { fetchBotQueueFromCkgbankot } from "../services/encoSyncService.js";
 import { sanitizeName, filterValidIdentityRows, formatSkippedIdentitySummary } from "../services/aiService.js";
-import { getLocalTodayIso } from "../services/dateUtils.js";
+import { getLocalTodayIso, formatIsoToDmy } from "../services/dateUtils.js";
+import { downloadTemplateFile } from "../services/templateService.js";
 
 export function initDaftarLayani() {
   const container = document.getElementById("tab-daftar-layani");
@@ -45,13 +46,13 @@ export function initDaftarLayani() {
           <div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
               <label class="field__label" for="dl-category" style="font-size: 10.5px; text-transform: none; letter-spacing: 0;">Kategori Sasaran</label>
-              <button id="dl-btn-download-template" type="button" style="background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); color: #7dd3fc; border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: 600; cursor: pointer; white-space: nowrap;">
+              <button id="dl-btn-download-template" type="button" style="background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); color: #34d399; border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: 600; cursor: pointer; white-space: nowrap;">
                 ⬇ Template
               </button>
             </div>
             <select id="dl-category" class="field__input" style="font-size: 11.5px; height: 32px; width: 100%;">
-              <option value="UMUM" selected>CKG Umum (Dewasa &amp; Lansia)</option>
-              <option value="SEKOLAH">CKG Sekolah (Peserta Didik)</option>
+              <option value="UMUM" selected>CKG Umum</option>
+              <option value="SEKOLAH">CKG Sekolah</option>
             </select>
           </div>
 
@@ -62,11 +63,21 @@ export function initDaftarLayani() {
             </div>
             <div class="dl-config-col" style="flex: 0.75; min-width: 0;">
               <label class="field__label" for="dl-delay" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Jeda (dtk)</label>
-              <input type="number" id="dl-delay" class="field__input" min="0.5" max="10" step="0.5" value="1.5" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+              <select id="dl-delay" class="field__input" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+                <option value="0.5">0.5</option>
+                <option value="1">1</option>
+                <option value="1.5" selected>1.5</option>
+              </select>
             </div>
             <div class="dl-config-col" style="flex: 0.7; min-width: 0;">
               <label class="field__label" for="dl-concurrent" style="font-size: 10.5px; margin-bottom: 3px; display: block; text-transform: none; letter-spacing: 0; white-space: nowrap;">Paralel</label>
-              <input type="number" id="dl-concurrent" class="field__input" min="1" max="5" step="1" value="1" title="Jumlah pasien diproses bersamaan via API (1-5, tanpa DOM)" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+              <select id="dl-concurrent" class="field__input" title="Jumlah pasien diproses bersamaan via API (1-5, tanpa DOM)" style="font-size: 11px; height: 32px; width: 100%; padding: 4px 6px;">
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+              </select>
             </div>
           </div>
 
@@ -135,7 +146,7 @@ export function initDaftarLayani() {
         </div>
       </div>
 
-      <p id="dl-status-msg" style="font-size: 11px; color: #94a3b8; margin: 0; min-height: 16px; line-height: 1.35;"></p>
+      <p id="dl-status-msg" style="display: none; font-size: 11px; color: #94a3b8; margin: 0; min-height: 16px; line-height: 1.35;"></p>
 
       <!-- Filter Chips -->
       <div id="dl-filter-bar" class="dl-filter-bar" style="display: none;">
@@ -314,17 +325,18 @@ export function initDaftarLayani() {
       badgeText = isNonRetryableInvalid(p) ? "Tidak Valid" : "Gagal";
     }
 
-    const ticketInfo = p.ticketNumber ? ` · Tiket: ${p.ticketNumber}` : "";
+    const _escD = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const ticketInfo = p.ticketNumber ? ` · Tiket: ${_escD(p.ticketNumber)}` : "";
     let msgInfo = "";
     if (p._errorMsg) {
       const msgColor = p._status === "already-screened" ? "#fbbf24" : "#f87171";
-      msgInfo = `<div style="font-size: 10px; color: ${msgColor}; margin-top: 2px;">${p._errorMsg}</div>`;
+      msgInfo = `<div style="font-size: 10px; color: ${msgColor}; margin-top: 2px;">${_escD(p._errorMsg)}</div>`;
     } else if (p._status === "in-progress" && p._progressMsg) {
       const pctVal = typeof p._progressPct === "number" ? Math.max(0, Math.min(100, p._progressPct)) : 0;
       const barHtml = typeof p._progressPct === "number"
         ? `<div style="width: 100%; height: 4px; background: rgba(148,163,184,0.22); border-radius: 999px; overflow: hidden; margin-top: 3px;"><div class="enco-progress-fill" data-dl-bar style="width: ${pctVal}%;"></div></div>`
         : "";
-      msgInfo = `<div style="font-size: 10px; color: #38bdf8; margin-top: 2px;"><span data-dl-msg>${p._progressMsg}</span>${barHtml}</div>`;
+      msgInfo = `<div style="font-size: 10px; color: #38bdf8; margin-top: 2px;"><span data-dl-msg>${_escD(p._progressMsg)}</span>${barHtml}</div>`;
     }
     return { badgeCls, badgeText, ticketInfo, msgInfo };
   }
@@ -360,21 +372,22 @@ export function initDaftarLayani() {
     const schoolName = String(p.sekolah ?? p.nama_sekolah ?? p.school_name ?? "").trim();
     const classLabel = formatDisplayClass(p.kelas ?? p.class_name ?? p.tingkat ?? p.rombel ?? "");
     const schoolLine = [schoolName, classLabel].filter(Boolean).join(" · ");
+    const _escR = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const schoolHtml = schoolLine
-      ? `<span class="dl-patient-meta" style="color: #7dd3fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🏫 ${schoolLine}</span>`
+      ? `<span class="dl-patient-meta" style="color: #7dd3fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🏫 ${_escR(schoolLine)}</span>`
       : "";
     return `
       <div class="dl-patient-info">
         <span class="dl-patient-name">
-          ${idx + 1}. ${p.nama || "(tanpa nama)"}
+          ${idx + 1}. ${_escR(p.nama || "(tanpa nama)")}
         </span>
         <span class="dl-patient-meta">
-          NIK: ${p.nik || "—"}${ticketInfo}
+          NIK: ${_escR(p.nik || "—")}${ticketInfo}
         </span>
         ${schoolHtml}
         ${msgInfo}
       </div>
-      <span class="progress-badge ${badgeCls}" data-dl-badge style="flex-shrink: 0; font-size: 10px; padding: 2px 8px; border-radius: 4px;">${badgeText}</span>
+      <span class="progress-badge ${badgeCls}" data-dl-badge style="flex-shrink: 0; font-size: 10px; padding: 2px 8px; border-radius: 4px;">${_escR(badgeText)}</span>
     `;
   }
 
@@ -545,6 +558,9 @@ export function initDaftarLayani() {
     btnStop.style.display = running ? "flex" : "none";
     btnPickExcel.disabled = running;
     btnClear.hidden = running || !patients.length;
+    try {
+      chrome.storage?.session?.set?.({ daftarLayaniRunning: !!running }).catch(() => {});
+    } catch (_) {}
   }
 
   function applySetupVisibility() {
@@ -553,7 +569,7 @@ export function initDaftarLayani() {
     btnToggleSetup.textContent = isSetupCollapsed ? "▼ Tampilkan Pengaturan" : "▲ Sembunyikan";
     if (setupSummary) {
       setupSummary.textContent = isSetupCollapsed
-        ? `${selCategory.value} · ${inputDate.value || "-"} · ${loadedFileName || "Belum ada file"}`
+        ? `${selCategory.value} · ${formatIsoToDmy(inputDate.value) || "-"} · ${loadedFileName || "Belum ada file"}`
         : "Pengaturan & Sumber Data";
     }
   }
@@ -568,33 +584,44 @@ export function initDaftarLayani() {
   btnPickExcel.addEventListener("click", () => fileInput.click());
 
   async function renderHistoryDrawer() {
-    historyListUl.innerHTML = `<li style="font-size: 10.5px; color: #94a3b8; padding: 6px;">Memuat riwayat...</li>`;
-    await syncCloudR2History("pasien").catch(() => {});
-    const logs = (await getHistory("pasien").catch(() => [])) || [];
-    if (!logs.length) {
-      historyListUl.innerHTML = `<li style="font-size: 10.5px; color: #64748b; padding: 8px; text-align: center;">Belum ada log riwayat tersimpan.</li>`;
-      return;
-    }
+    const renderItems = (logs) => {
+      if (!logs.length) {
+        historyListUl.innerHTML = `<li style="font-size: 10.5px; color: #64748b; padding: 8px; text-align: center;">Belum ada log riwayat tersimpan.</li>`;
+        return;
+      }
+      const _escL = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      historyListUl.innerHTML = logs.slice(0, 20).map(entry => {
+        const total = Number(entry.total || entry.data?.length || 0);
+        const done = Number(entry.berhasil || 0);
+        const already = Number(entry.pernahInput || 0);
+        const err = Number(entry.gagal || 0);
+        const dateStr = formatLogDate(entry.timestamp);
+        const safeId = _escL(entry.id);
+        return `
+          <li class="dl-history-item" data-log-id="${safeId}">
+            <div class="dl-history-meta">
+              <span class="dl-history-title">${_escL(entry.fileName || "Sesi One-Stop CKG")}</span>
+              <span class="dl-history-sub">${_escL(dateStr)} · Total ${total} (✓${done} · ↺${already} · ✕${err})</span>
+            </div>
+            <div style="display: flex; gap: 4px; flex-shrink: 0;">
+              <button type="button" class="dl-page-btn dl-history-load" data-log-id="${safeId}" style="padding: 0 8px; background: rgba(2,132,199,0.35); border-color: #38bdf8; color: #f8fafc;">Lanjutkan</button>
+              <button type="button" class="dl-page-btn dl-history-del" data-log-id="${safeId}" style="color: #fca5a5;">✕</button>
+            </div>
+          </li>
+        `;
+      }).join("");
+    };
 
-    historyListUl.innerHTML = logs.slice(0, 20).map(entry => {
-      const total = entry.total || entry.data?.length || 0;
-      const done = entry.berhasil || 0;
-      const already = entry.pernahInput || 0;
-      const err = entry.gagal || 0;
-      const dateStr = formatLogDate(entry.timestamp);
-      return `
-        <li class="dl-history-item" data-log-id="${entry.id}">
-          <div class="dl-history-meta">
-            <span class="dl-history-title">${entry.fileName || "Sesi One-Stop CKG"}</span>
-            <span class="dl-history-sub">${dateStr} · Total ${total} (✓${done} · ↺${already} · ✕${err})</span>
-          </div>
-          <div style="display: flex; gap: 4px; flex-shrink: 0;">
-            <button type="button" class="dl-page-btn dl-history-load" data-log-id="${entry.id}" style="padding: 0 8px; background: rgba(2,132,199,0.35); border-color: #38bdf8; color: #f8fafc;">Lanjutkan</button>
-            <button type="button" class="dl-page-btn dl-history-del" data-log-id="${entry.id}" style="color: #fca5a5;">✕</button>
-          </div>
-        </li>
-      `;
-    }).join("");
+    const cachedLogs = (await getHistory("pasien").catch(() => [])) || [];
+    if (cachedLogs.length) {
+      renderItems(cachedLogs);
+    } else {
+      historyListUl.innerHTML = `<li style="font-size: 10.5px; color: #94a3b8; padding: 6px;">Memuat riwayat...</li>`;
+    }
+    await syncCloudR2History("pasien").catch(() => {});
+    if (historyDrawer.style.display === "none") return;
+    const logs = (await getHistory("pasien").catch(() => [])) || [];
+    renderItems(logs);
   }
 
   btnHistory.addEventListener("click", async () => {
@@ -749,10 +776,7 @@ export function initDaftarLayani() {
   });
 
   btnDownloadTemplate.addEventListener("click", () => {
-    const url = chrome.runtime.getURL(
-      selCategory.value === "SEKOLAH" ? "TEMPLATE BOT CKG SEKOLAH.xlsx" : "TEMPLATE BOT CKG.xlsx"
-    );
-    chrome.tabs.create({ url });
+    downloadTemplateFile(selCategory.value === "SEKOLAH" ? "SEKOLAH" : "UMUM");
   });
 
   btnClear.addEventListener("click", () => {
@@ -783,11 +807,16 @@ export function initDaftarLayani() {
           "nama", "name", "namalengkap", "namapasien", "namasiswa",
           "tanggallahir", "tgllahir", "tgl", "birthdate", "dob",
           "jeniskelamin", "jk", "gender", "sex",
-          "nowhatsapp", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
+          "nowhatsapp", "nowhatsappaktif", "nowa", "nomorwa", "nohp", "hp", "wa", "telp",
           "statusnikah", "statuspernikahan", "statusperkawinan", "statusmenikah", "maritalstatus",
+          "penyandangdisabilitas", "disabilitas", "disability", "hasdisability",
+          "nikwali", "walinik", "namawali", "namalengkapwali", "walifullname",
+          "tanggallahirwali", "tgllahirwali", "walibirthdate",
+          "jeniskelaminwali", "jkwali", "waligender",
+          "nowhatsappwali", "nowawali", "waliphonenumber",
           "provinsi", "province", "kabkota", "kabupaten", "kota", "kab",
           "kecamatan", "kec", "kelurahan", "desa", "kel",
-          "alamat", "pekerjaan", "sekolah", "kelas", "kategori", "category",
+          "alamat", "detailalamat", "detailalamatdomisili", "detaildomisili", "pekerjaan", "sekolah", "kelas", "kategori", "category",
           "bb", "beratbadan", "tb", "tinggibadan", "lp", "lingkarperut",
           "tdsistolik", "tekanandarahsistolik", "sistole", "sistolik",
           "tddiastolik", "tekanandarahdiastolik", "diastole", "diastolik",
@@ -795,6 +824,12 @@ export function initDaftarLayani() {
           "merokok", "perilakumerokok", "riwayatmerokok", "rokok",
           "telinga", "serumentelinga", "mata", "gigi", "caries", "karies",
           "katarak", "kacamata", "kebugaran", "menstruasi",
+          "hamil", "sedanghamil", "statushamil", "kehamilan",
+          "kreatinin", "hasilpemeriksaankreatinin", "nilaikreatinin",
+          "ureum", "hasilpemeriksaanureum", "nilaiureum",
+          "elfg", "egfr", "ckd", "ckdepi",
+          "kolesterol", "kolesteroltotal", "hdl", "ldl", "trigliserida", "tg",
+          "albuminurin", "konsentrasialbuminurin", "kreatininurin", "konsentrasikreatininurin",
           "tanggalentry", "tanggalskrining", "tglentry"
         ]);
 
@@ -812,10 +847,11 @@ export function initDaftarLayani() {
           const nikVal = String(clean.nik || clean.nonik || clean.nomoridentitas || clean.noktp || "").replace(/[^0-9]/g, "");
           const dobVal = clean.tanggallahir || clean.tgllahir || clean.tgl || clean.birthdate || "";
           const genderVal = clean.jeniskelamin || clean.jk || clean.gender || clean.sex || "";
-          const rawWaStr = String(clean.nowhatsapp || clean.nowa || clean.nomorwa || clean.nohp || clean.hp || clean.wa || clean.telp || "").trim();
+          const rawWaStr = String(clean.nowhatsappaktif || clean.nowhatsapp || clean.nowa || clean.nomorwa || clean.nohp || clean.hp || clean.wa || clean.telp || "").trim();
           const waDigits = rawWaStr.replace(/\D/g, "").replace(/^0+/, "");
           const waVal = waDigits.length >= 6 ? rawWaStr : "081225566666";
           const maritalVal = clean.statusnikah || clean.statuspernikahan || clean.statusperkawinan || clean.statusmenikah || clean.maritalstatus || "";
+          const disabilitasVal = clean.penyandangdisabilitas || clean.disabilitas || clean.disability || "";
           const cleanOpt = v => {
             const s = String(v ?? "").trim();
             return !s || s === "-" ? "" : s;
@@ -832,7 +868,15 @@ export function initDaftarLayani() {
             nowhatsapp: waVal,
             status_pernikahan: maritalVal,
             statusperkawinan: maritalVal,
+            disabilitas: disabilitasVal,
+            has_disability: disabilitasVal,
+            alamat: clean.detailalamatdomisili || clean.detailalamat || clean.detaildomisili || clean.alamat || "",
             kab_kota: clean.kabkota || clean.kabupaten || clean.kota || "",
+            wali_nik: String(clean.nikwali || clean.walinik || "").replace(/[^0-9]/g, ""),
+            wali_fullname: sanitizeName(clean.namalengkapwali || clean.namawali || clean.walifullname || ""),
+            wali_birth_date: clean.tanggallahirwali || clean.tgllahirwali || clean.walibirthdate || "",
+            wali_gender: clean.jeniskelaminwali || clean.jkwali || clean.waligender || "",
+            wali_phone_number: String(clean.nowhatsappwali || clean.nowawali || clean.waliphonenumber || "").trim(),
             td_sistolik: cleanOpt(clean.tdsistolik || clean.tekanandarahsistolik || clean.sistole || clean.sistolik),
             td_diastolik: cleanOpt(clean.tddiastolik || clean.tekanandarahdiastolik || clean.diastole || clean.diastolik),
             gula_darah: cleanOpt(clean.guladarah || clean.guladarahsewaktu || clean.gds || clean.gd),
@@ -840,7 +884,22 @@ export function initDaftarLayani() {
             merokok: cleanOpt(clean.merokok || clean.perilakumerokok || clean.riwayatmerokok || clean.rokok),
             telinga: cleanOpt(clean.telinga || clean.serumentelinga),
             mata: cleanOpt(clean.mata),
-            gigi: cleanOpt(clean.gigi || clean.caries || clean.karies),
+            gigi: cleanOpt(clean.gigi),
+            karies: cleanOpt(clean.karies || clean.caries),
+            kacamata: cleanOpt(clean.kacamata),
+            katarak: cleanOpt(clean.katarak),
+            kebugaran: cleanOpt(clean.kebugaran),
+            menstruasi: cleanOpt(clean.menstruasi),
+            hamil: cleanOpt(clean.hamil || clean.sedanghamil || clean.statushamil || clean.kehamilan),
+            kreatinin: cleanOpt(clean.kreatinin || clean.hasilpemeriksaankreatinin || clean.nilaikreatinin),
+            ureum: cleanOpt(clean.ureum || clean.hasilpemeriksaanureum || clean.nilaiureum),
+            elfg: cleanOpt(clean.elfg || clean.egfr || clean.ckd || clean.ckdepi),
+            kolesterol: cleanOpt(clean.kolesterol || clean.kolesteroltotal),
+            hdl: cleanOpt(clean.hdl),
+            ldl: cleanOpt(clean.ldl),
+            trigliserida: cleanOpt(clean.trigliserida || clean.tg),
+            albumin_urin: cleanOpt(clean.albuminurin || clean.konsentrasialbuminurin),
+            kreatinin_urin: cleanOpt(clean.kreatininurin || clean.konsentrasikreatininurin),
             ...(extraCols.length ? { _extraExcelCols: extraCols } : {}),
             _status: "idle",
             _stage: "menunggu",
@@ -1096,9 +1155,19 @@ export function initDaftarLayani() {
           ? "Proses dihentikan oleh pengguna."
           : "Semua proses One-Stop CKG telah selesai!";
         saveState();
+        if (!wasStopped && patients.length > 0) {
+          const b = patients.filter(p => p._status === "done" || p._stage === "done").length;
+          const t = patients.filter(p => p._status === "already-screened").length;
+          const g = patients.filter(p => p._status === "error" || p._status === "invalid-nik").length;
+          window.encoAlert?.(
+            `Proses One-Stop CKG telah selesai.\n\nSelesai: ${b} · Sudah Entry: ${t} · Gagal: ${g}`,
+            { title: "Proses Selesai" }
+          );
+        }
       } else {
         if (typeof index === "number" && status !== "in-progress") {
           statusMsg.textContent = `Memproses pasien ${index + 1}/${patients.length}: ${patients[index]?.nama || ""} (${message || ""})`;
+          debouncedSaveState(350);
         }
       }
     }
@@ -1129,7 +1198,10 @@ export function initDaftarLayani() {
         const wasFollowingToday = data.lastSavedDate && data.screeningDate === data.lastSavedDate;
         inputDate.value = wasFollowingToday ? getLocalTodayIso() : data.screeningDate;
       }
-      if (data.delay) inputDelay.value = data.delay;
+      if (data.delay != null) {
+        const d = parseFloat(data.delay);
+        inputDelay.value = !Number.isFinite(d) || d <= 0 ? "1.5" : d <= 0.75 ? "0.5" : d <= 1.25 ? "1" : "1.5";
+      }
       if (data.concurrent && inputConcurrent) {
         const c = parseInt(data.concurrent, 10);
         inputConcurrent.value = String(isNaN(c) || c < 1 ? 1 : c > 5 ? 5 : c);
@@ -1147,5 +1219,36 @@ export function initDaftarLayani() {
     }
   }).catch(() => {});
 
-  return { resumeFromLog };
+  async function loadExternalPatients({ patients: incoming = [], category = "UMUM", fileName = "Rapihkan Data" } = {}) {
+    if (isRunning || !Array.isArray(incoming) || !incoming.length) return false;
+    selCategory.value = String(category || "UMUM").toUpperCase() === "SEKOLAH" ? "SEKOLAH" : "UMUM";
+    patients = incoming.map(p => ({
+      ...p,
+      nama: sanitizeName(p.nama || p.name || ""),
+      _status: "idle",
+      _stage: "menunggu",
+      ticketNumber: null,
+      _errorMsg: ""
+    }));
+    loadedFileName = fileName || "Rapihkan Data";
+    currentPage = 1;
+    statusMsg.textContent = `${patients.length} pasien rapi dimuat dari Rapihkan Data.`;
+    btnStart.disabled = false;
+    renderList();
+    saveState();
+    addLogEntry("pasien", {
+      fileName: `[One-Stop] ${loadedFileName}`,
+      category: selCategory.value || "UMUM",
+      total: patients.length,
+      berhasil: 0,
+      gagal: 0,
+      sebagian: 0,
+      pernahInput: 0,
+      status: "idle",
+      data: patients
+    }).catch(() => {});
+    return true;
+  }
+
+  return { resumeFromLog, loadExternalPatients };
 }

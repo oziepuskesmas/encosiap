@@ -486,3 +486,104 @@ Kembalikan HANYA format JSON murni tanpa awalan markdown seperti \`\`\`json:
     };
   }
 }
+
+/**
+ * Perbesar gambar captcha (2x, tanpa smoothing) supaya digit lebih mudah dibaca
+ * model. Bila canvas tidak tersedia, gambar asli dipakai.
+ */
+async function upscaleForOcr(dataUrl, factor = 2) {
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(bitmap.width * factor, bitmap.height * factor);
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await canvas.convertToBlob({ type: "image/png" });
+    const bytes = new Uint8Array(await out.arrayBuffer());
+    let binary = "";
+    for (const b of bytes) binary += String.fromCharCode(b);
+    bitmap.close?.();
+    return `data:image/png;base64,${btoa(binary)}`;
+  } catch (_) {
+    return dataUrl;
+  }
+}
+
+/**
+ * Baca captcha ASIK (4 digit + garis pengganggu) dengan Gemini Vision.
+ * Model cepat dipakai khusus captcha, dan tiap gambar dibaca dua kali
+ * (self-consistency) agar salah baca bisa dideteksi.
+ * @param {string} imageDataUrl - data URL captcha (data:image/jpeg;base64,...)
+ * @returns {Promise<string>} 4 digit hasil baca, atau "" bila gagal
+ */
+export async function solveAsikCaptcha(imageDataUrl) {
+  const match = /^data:image\/(jpeg|png|webp);base64,(.+)$/i.exec(String(imageDataUrl || ""));
+  if (!match) return "";
+
+  const config = await getAiConfig();
+  if (!config.enabled || !config.apiKey) return "";
+
+  const prepared = await upscaleForOcr(imageDataUrl);
+  const preparedMatch = /^data:image\/(jpeg|png|webp);base64,(.+)$/i.exec(prepared) || match;
+  const mimeType = `image/${preparedMatch[1].toLowerCase()}`;
+  const imageData = preparedMatch[2];
+  const apiUrl = String(config.apiUrl || "").replace(/models\/[^:/]+/, "models/gemini-3.5-flash-lite");
+
+  const ask = async prompt => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": config.apiKey,
+          "Content-Type": "application/json"
+        },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType, data: imageData } }
+              ]
+            }
+          ]
+        })
+      });
+      if (!res.ok) return "";
+
+      const data = await res.json().catch(() => null);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.filter(p => p?.text && !p.thought).map(p => p.text).join(" ");
+      const digits = text.match(/\d{4}/);
+      return digits ? digits[0] : "";
+    } catch (_) {
+      return "";
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const digest = text => {
+    const digits = String(text || "").match(/\d{4}/);
+    return digits ? digits[0] : "";
+  };
+
+  // Dua pembacaan paralel. Bila sepakat -> pakai. Bila beda -> satu pembacaan
+  // penentu, lalu ambil suara mayoritas.
+  const promptA = "Gambar ini captcha login berisi tepat 4 digit angka dengan garis pengganggu. Balas HANYA 4 digit tersebut.";
+  const promptB = "Baca 4 angka pada captcha ini dari kiri ke kanan. Abaikan garis, titik, dan noise. Balas hanya 4 digit.";
+  const promptC = "Ada 4 digit angka pada gambar captcha ini. Tuliskan urutannya tanpa spasi, hanya 4 digit.";
+
+  const [first, second] = await Promise.all([ask(promptA).then(digest), ask(promptB).then(digest)]);
+  if (first && first === second) return first;
+  if (!first && !second) return "";
+  if (!first || !second) return await ask(promptC).then(digest).then(third => third || first || second);
+
+  const third = await ask(promptC).then(digest);
+  if (third && (third === first || third === second)) return third;
+  return first || second;
+}

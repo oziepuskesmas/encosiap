@@ -28,7 +28,7 @@
    "description": "ENCO - Aplikasi Entry CKG Otomatis yang dibuat oleh Mochamad Fauzie, S.Gz",
    "host_permissions": [
       "https://ckgbankot.web.id/*",
-      "https://enco.web.id/*",
+      "https://tokozie.web.id/*",
       "https://sehatindonesiaku.kemkes.go.id/*",
       "https://form.kemkes.go.id/*",
       "https://1.1.1.1/*",
@@ -48,15 +48,15 @@
    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAruae1PSCwpGH0jzETvez+P2zOaHINw/PzsW7aFwHjeqafMXRnocwExUesAduGGbhr97J5FuOwHXzyy49fdvP33eFlHuZOC0I7FA1r38dXVMfhM8G44ry4hOobQCfwmbkv4mDLoynpHrOVrzhyXEIv0uu+87OtmWf0TLqcgb8shvZN4eprTufLXSo2+WnKBDvrFz53Uzr4sXM92nAZZt5YWgLvG+/GDlkUiK9Mxip9niaWp6cU5mPehma1In5U16z/EKo0N7XeD1pyhFLEUact4n6QMvNOAr+UcOu5MlvwqXaVONWo5r9mFBIoEqZN4fLO41wkrea0yQk/h4pI56jrQIDAQAB",
    "manifest_version": 3,
    "name": "ENCO",
-   "permissions": [ "activeTab", "storage", "scripting", "tabs", "identity", "alarms", "debugger", "proxy", "sidePanel" ],
+   "permissions": [ "activeTab", "storage", "scripting", "tabs", "cookies", "alarms", "debugger", "proxy", "sidePanel", "offscreen", "declarativeNetRequestWithHostAccess" ],
    "side_panel": {
       "default_path": "popup.html?panel=true"
    },
    "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "1.0.1",
+   "version": "1.1.0",
    "web_accessible_resources": [
       {
-         "resources": [ "TEMPLATE BOT CKG.xlsx", "TEMPLATE BOT CKG SEKOLAH.xlsx", "template/*" ],
+         "resources": [ "template/*" ],
          "matches": [ "<all_urls>" ]
       }
    ]
