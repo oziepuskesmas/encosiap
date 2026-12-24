@@ -1,3 +1,3 @@
-Perbaikan masalah perangkat nyangkut saat pindah dari Desktop ke APK atau sebaliknya (perangkat offline > 3 menit otomatis dilepas saat login)
+Semua tulisan Tokozie di APK & Desktop sekarang langsung mengarah ke https://tokozie.web.id
+Perbaikan masalah perangkat nyangkut saat pindah dari Desktop ke APK atau sebaliknya (offline > 3 menit otomatis dilepas)
 Konfirmasi keluarkan perangkat lama (force kick) langsung dari aplikasi jika akun masih aktif di perangkat lain
-Penyempurnaan batas 1 perangkat aktif saat login ulang dari perangkat lama

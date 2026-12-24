@@ -677,7 +677,7 @@ async function initPopup() {
         </div>
         <div class="enco-about-row">
           <span class="enco-about-row__lbl">Brand</span>
-          <a class="enco-about-row__val enco-about-link" href="https://www.instagram.com/tokozie_" target="_blank" rel="noopener noreferrer">Tokozie</a>
+          <a class="enco-about-row__val enco-about-link" href="https://tokozie.web.id" target="_blank" rel="noopener noreferrer">Tokozie</a>
         </div>
       </div>
       <div class="m3-exit-footer">
