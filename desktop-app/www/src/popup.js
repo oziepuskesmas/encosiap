@@ -1309,15 +1309,6 @@ async function initPopup() {
       document.body.classList.add("enco-web-mode");
       applyEncoWebRoleClasses(webSession.user?.role);
       if (officerNameEl) officerNameEl.textContent = webSession.tenant?.name || webSession.user?.full_name || "ENCO Client";
-      const avatarBox = document.getElementById("enco-active-officer-avatar");
-      if (avatarBox) {
-        const avRaw = String(webSession.user?.avatar_id || webSession.user?.avatarId || "default").trim().toLowerCase();
-        const validAv = new Set(["m1", "m2", "m3", "m4", "m5", "f1", "f2", "f3", "f4", "f5"]);
-        const avSrc = validAv.has(avRaw)
-          ? `https://tokozie.web.id/avatars/${avRaw}.png`
-          : "https://tokozie.web.id/avatars/default.svg";
-        avatarBox.innerHTML = `<img src="${avSrc}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:9px;" onerror="this.src='https://tokozie.web.id/avatars/default.svg'" />`;
-      }
       if (officerPuskesmasEl) officerPuskesmasEl.textContent = formatMasaAktifText(webSession.entitlement);
       const sessAnns = Array.isArray(webSession.announcements) && webSession.announcements.length
         ? webSession.announcements
