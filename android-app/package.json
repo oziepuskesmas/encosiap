@@ -1,7 +1,7 @@
 {
   "name": "enco-android",
   "version": "1.0.0",
-  "versionCode": 29,
+  "versionCode": 30,
   "private": true,
   "description": "ENCO - Entry CKG Otomatis (Android APK via Capacitor)",
   "scripts": {

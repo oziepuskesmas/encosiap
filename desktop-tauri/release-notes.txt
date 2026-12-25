@@ -1,3 +1,3 @@
-Popup konfirmasi keluarkan perangkat lama sekarang memakai style dialog ENCO (dark glass) yang seragam
-Saat aplikasi baru dibuka langsung tampil halaman Login tanpa sempat kedip ke menu utama
-Semua tulisan Tokozie di APK & Desktop mengarah ke https://tokozie.web.id
+Foto profil avatar 2D dari Control Panel Tokozie sekarang otomatis tampil di APK & Desktop ENCO
+Popup konfirmasi keluarkan perangkat lama memakai style dialog ENCO yang seragam
+Saat aplikasi baru dibuka langsung tampil halaman Login tanpa kedip ke menu utama
