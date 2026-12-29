@@ -133,11 +133,11 @@ export function initDaftarLayani() {
           <span id="dl-stat-total" class="dl-stat-val">0</span>
         </div>
         <div class="dl-stat-cell">
-          <span class="dl-stat-label">Terdaftar</span>
+          <span class="dl-stat-label">Sudah Input</span>
           <span id="dl-stat-reg" class="dl-stat-val dl-stat-val--blue">0</span>
         </div>
         <div class="dl-stat-cell">
-          <span class="dl-stat-label">Selesai</span>
+          <span class="dl-stat-label">Berhasil</span>
           <span id="dl-stat-done" class="dl-stat-val dl-stat-val--green">0</span>
         </div>
         <div class="dl-stat-cell">
