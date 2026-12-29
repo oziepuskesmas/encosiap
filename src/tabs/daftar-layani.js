@@ -279,7 +279,6 @@ export function initDaftarLayani() {
     patients.forEach(p => {
       if (p._status === "done" || p._stage === "done") {
         doneCount++;
-        regCount++;
       } else if (p._status === "already-screened") {
         regCount++;
       } else if (p.ticketNumber || p._stage === "pelayanan") {
