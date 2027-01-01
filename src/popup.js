@@ -58,10 +58,12 @@ import {
 import { getApiMode as getAsikApiMode, setApiMode as setAsikApiMode } from "./services/apiClient.js";
 import { installEncoDialogs, encoAlert, encoConfirm, encoPrompt, encoPasswordPrompt, encoToast } from "./utils/dialog.js";
 import { initGlobalDateInputs } from "./services/dateUtils.js";
+import { initMaskIdentity } from "./utils/maskIdentity.js";
 
 async function initPopup() {
   installEncoDialogs();
   initGlobalDateInputs();
+  initMaskIdentity();
   document.getElementById("footer-version").textContent = "Tokozie";
 
   // Bersihkan log history lokal lama agar riwayat 100% bridged dengan ckgbankot Cloud R2
@@ -105,7 +107,7 @@ async function initPopup() {
     return 0;
   }
 
-  const ENCO_R2_UPDATE_URL = "https://apk.tokozie.web.id/apk/latest.json";
+  const ENCO_R2_UPDATE_URL = "https://github.com/oziepuskesmas/encosiap/releases/latest/download/apk-latest.json";
   const isAndroidApkMode = () => document.documentElement.classList.contains("enco-android-app");
   const isDesktopAppMode = () => Boolean(window.__ENCO_DESKTOP__) || document.documentElement.classList.contains("enco-desktop-app");
 

@@ -815,7 +815,7 @@ fn enco_show_notification(app: AppHandle, payload: NotificationPayload) -> bool 
     true
 }
 
-const DESKTOP_R2_UPDATE_URL: &str = "https://apk.tokozie.web.id/desktop/latest.json";
+const DESKTOP_R2_UPDATE_URL: &str = "https://github.com/oziepuskesmas/encosiap/releases/latest/download/desktop-latest.json";
 
 fn parse_semver_parts(v: &str) -> Vec<u32> {
     v.trim()
@@ -980,7 +980,10 @@ async fn enco_download_and_apply_update(
     let upd_host = parsed_update_url.host_str().unwrap_or("");
     let upd_allowed = (parsed_update_url.scheme() == "https"
         && (upd_host.eq_ignore_ascii_case("apk.tokozie.web.id")
-            || upd_host.eq_ignore_ascii_case("apk.enco.web.id")))
+            || upd_host.eq_ignore_ascii_case("apk.enco.web.id")
+            || upd_host.eq_ignore_ascii_case("github.com")
+            || upd_host.eq_ignore_ascii_case("objects.githubusercontent.com")
+            || upd_host.eq_ignore_ascii_case("release-assets.githubusercontent.com")))
         || (parsed_update_url.scheme() == "http" && upd_host == "127.0.0.1");
     if !upd_allowed {
         return Err("Host URL update tidak diizinkan".to_string());

@@ -77,7 +77,7 @@ const args = process.argv.slice(2);
 const isDebugBuild = args.includes("--debug");
 const bumpArg = (args.find(a => a.startsWith("--bump=")) || "").split("=")[1] || "";
 const notesArg = (args.find(a => a.startsWith("--notes=")) || "").slice("--notes=".length);
-const r2BaseUrl = (process.env.ENCO_R2_APK_BASE || "https://apk.tokozie.web.id/apk").replace(/\/+$/, "");
+const r2BaseUrl = (process.env.ENCO_R2_APK_BASE || "https://github.com/oziepuskesmas/encosiap/releases/latest/download").replace(/\/+$/, "");
 
 const pkgJsonPath = path.join(ANDROID_APP_DIR, "package.json");
 const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));

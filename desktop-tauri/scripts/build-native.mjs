@@ -106,7 +106,7 @@ fs.writeFileSync(
       version,
       build: buildNumber,
       installType: "nsis",
-      exeUrl: `https://apk.tokozie.web.id/desktop/${exeName}?b=${buildNumber}`,
+      exeUrl: `https://github.com/oziepuskesmas/encosiap/releases/latest/download/${exeName}?b=${buildNumber}`,
       sha256,
       changelog,
       updatedAt: new Date().toISOString()

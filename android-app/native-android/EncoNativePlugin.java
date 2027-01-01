@@ -523,7 +523,13 @@ public class EncoNativePlugin extends Plugin {
             URL parsed = new URL(raw);
             String scheme = parsed.getProtocol() != null ? parsed.getProtocol().toLowerCase() : "";
             String host = parsed.getHost() != null ? parsed.getHost().toLowerCase() : "";
-            if ("https".equals(scheme) && ("apk.tokozie.web.id".equals(host) || "apk.enco.web.id".equals(host))) return true;
+            if ("https".equals(scheme) && (
+                "apk.tokozie.web.id".equals(host) ||
+                "apk.enco.web.id".equals(host) ||
+                "github.com".equals(host) ||
+                "objects.githubusercontent.com".equals(host) ||
+                "release-assets.githubusercontent.com".equals(host)
+            )) return true;
             if ("http".equals(scheme) && "127.0.0.1".equals(host)) return true;
             return false;
         } catch (Exception e) {
